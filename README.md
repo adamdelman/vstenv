@@ -57,7 +57,7 @@ not the vendor's support. Product names and trademarks belong to their owners.
 > It needs no compiling:
 >
 > ```sh
-> curl -LO https://github.com/adamdelman/vstenv/releases/latest/download/vstenv.flatpak
+> curl -LO https://github.com/adamdelman/vstenv/releases/download/v0.1.173-cubase.6/vstenv.flatpak
 > flatpak install --user vstenv.flatpak
 > ```
 >
@@ -458,10 +458,13 @@ project's own signed repository instead.
 
 Both builds ran on public GitHub Actions on the fork, from the commits on this branch:
 
-- Run A, [v0.1.171-cubase.1](https://github.com/adamdelman/vstenv/actions/runs/46125823379),
-  built the patched Wine DLLs (`wine-fixes-11.17.tar.gz`) from the Wine sources plus `patches/wine/`.
-- Run B, [v0.1.171-cubase.3](https://github.com/adamdelman/vstenv/actions?query=branch%3Av0.1.171-cubase.3),
-  built the Flatpak you install. That Flatpak downloads run A's DLLs by their sha256, given below.
+- Run A, [v0.1.173-cubase.5](https://github.com/adamdelman/vstenv/actions/runs/46403289112),
+  built the patched Wine DLLs (`wine-fixes-11.17.tar.gz`) and the yabridge build from the Wine
+  sources plus `patches/wine/`.
+- Run B, [v0.1.173-cubase.6](https://github.com/adamdelman/vstenv/actions/runs/46444312302),
+  built the Flatpak you install. That Flatpak downloads run A's files by their sha256, given below.
+  (The v0.1.173-cubase.6 release page also carries a rebuilt wine-fixes and yabridge archive from
+  run B; the app does not use them.)
 
 The permissions the Flatpak asks for, and everything the app downloads with the sha256 it must match, are listed below.
 
