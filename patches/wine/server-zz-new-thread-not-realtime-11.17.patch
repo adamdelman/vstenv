@@ -1,0 +1,73 @@
+--- a/server/thread.c
++++ b/server/thread.c
+@@ -336,7 +336,7 @@
+  * its environment gets any. A child inherits the variable, and so the answer. Everything else
+  * (installers, vendor hubs, plugin hosts whose audio thread the bridge already made realtime)
+  * keeps the nice mapping. */
+-static int process_wants_rt( pid_t pid )
++static int process_has_env( pid_t pid, const char *assignment )
+ {
+     char path[64], *var = NULL;
+     size_t size = 0;
+@@ -345,12 +345,17 @@
+ 
+     snprintf( path, sizeof(path), "/proc/%d/environ", pid );
+     if (!(f = fopen( path, "r" ))) return 0;
+-    while (!ret && getdelim( &var, &size, 0, f ) != -1) ret = !strcmp( var, "WINE_RT_THREADS=1" );
++    while (!ret && getdelim( &var, &size, 0, f ) != -1) ret = !strcmp( var, assignment );
+     free( var );
+     fclose( f );
+     return ret;
+ }
+ 
++static int process_wants_rt( pid_t pid )
++{
++    return process_has_env( pid, "WINE_RT_THREADS=1" );
++}
++
+ /* The highest SCHED_FIFO priority the kernel lets the threads of a client have, 0 for a client
+  * that did not ask for realtime threads: it checks the RLIMIT_RTPRIO of the thread being changed,
+  * not the server's. A soft limit below the hard one is raised, as the server does for its own. */
+@@ -2062,6 +2067,22 @@
+     current->unix_tid = req->unix_tid;
+     current->teb      = req->teb;
+     current->entry_point = req->entry;
++#if defined(__linux__) && defined(RLIMIT_NICE)
++    /* Only a process started with WINE_RESET_INHERITED_RT=1 gets this (read once, as WINE_RT_THREADS is).
++     * A Windows thread starts at normal priority, never at its creator's. A SCHED_FIFO creator
++     * (yabridge runs a plugin's setup at SCHED_FIFO 5) would hand its policy to every worker the
++     * plugin starts, and busy workers then take every CPU from the desktop. A thread made
++     * realtime after it started (JACK's, yabridge's own audio threads, chrt) keeps it. */
++    if (current->process->reset_rt == -1)
++        current->process->reset_rt = process_has_env( current->unix_pid, "WINE_RESET_INHERITED_RT=1" );
++    if (current->process->reset_rt)
++    {
++        struct sched_param param = { 0 };
++        int policy = sched_getscheduler( current->unix_tid ) & ~SCHED_RESET_ON_FORK;
++
++        if (policy == SCHED_FIFO || policy == SCHED_RR) sched_setscheduler( current->unix_tid, SCHED_OTHER, &param );
++    }
++#endif
+ 
+     init_thread_context( current );
+     if (!current->is_system) generate_debug_event( current, DbgCreateThreadStateChange, &req->entry );
+--- a/server/process.c
++++ b/server/process.c
+@@ -614,6 +614,7 @@
+     process->page_size       = get_page_size();
+     process->unix_pid        = -1;
+     process->rt_limit        = -1;
++    process->reset_rt        = -1;
+     process->exit_code       = STILL_ACTIVE;
+     process->running_threads = 0;
+     process->user_threads    = 0;
+--- a/server/process.h
++++ b/server/process.h
+@@ -53,6 +53,7 @@
+     unsigned int         page_size;       /* client page size */
+     int                  unix_pid;        /* Unix pid for final SIGKILL */
+     int                  rt_limit;        /* SCHED_FIFO priority its threads may have (0: none, or it did not ask), -1 until read */
++    int                  reset_rt;        /* its new threads that start realtime go back to SCHED_OTHER (started with WINE_RESET_INHERITED_RT=1), -1 until read */
+     int                  exit_code;       /* process exit code */
+     int                  running_threads; /* number of threads running in this process */
+     int                  user_threads;    /* number of user threads running in this process */

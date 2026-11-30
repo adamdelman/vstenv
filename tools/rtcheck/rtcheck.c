@@ -2,7 +2,9 @@
  * Each thread names itself (Wine passes the name on to the unix thread) and ends on its own.
  *   rtcheck basic  "tc": time-critical 3 s, then normal 3 s; "normal": normal 6 s
  *   rtcheck ext    "ext": 2 s, time-critical 2 s, normal 2 s (the test makes it FIFO 83 from outside)
- *   rtcheck spin N "spin1".."spinN": time-critical, spin 5 s; "idle": time-critical, 1 ms busy in 3 */
+ *   rtcheck spin N "spin1".."spinN": time-critical, spin 5 s; "idle": time-critical, 1 ms busy in 3
+ *   rtcheck inherit "child", "elev" and a thread-pool worker "pool": 3 s each, made by the main thread
+ *                   (the test starts it SCHED_FIFO, as yabridge runs a plugin's setup, and makes "elev" FIFO 83) */
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,6 +19,8 @@ static DWORD WINAPI ext(void *p) { name("ext"); Sleep(2000); SetThreadPriority(G
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL); Sleep(2000); return 0; }
 static DWORD WINAPI spin(void *p) { char n[16]; double end; sprintf(n, "spin%d", (int)(INT_PTR)p); name(n);
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); end = now() + 5; while (now() < end) ; return 0; }
+static DWORD WINAPI sleeper(void *p) { name(p); Sleep(3000); return 0; }
+static void CALLBACK pool(PTP_CALLBACK_INSTANCE i, void *ev) { name("pool"); Sleep(3000); SetEvent(ev); }
 static DWORD WINAPI idle(void *p) { double end, t; name("idle"); SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
     end = now() + 5; while ((t = now()) < end) { while (now() < t + 0.001) ; Sleep(2); } return 0; }
 
@@ -30,6 +34,10 @@ int main(int argc, char **argv)
         spins = argc > 2 ? atoi(argv[2]) : 2; if (spins < 1 || spins > 64) return 2;
         for (i = 1; i <= spins; i++) h[n++] = CreateThread(0, 0, spin, (void *)(INT_PTR)i, 0, 0);
         h[n++] = CreateThread(0, 0, idle, 0, 0, 0);
+    }
+    else if (!strcmp(argv[1], "inherit")) {
+        h[n++] = CreateThread(0, 0, sleeper, "child", 0, 0); h[n++] = CreateThread(0, 0, sleeper, "elev", 0, 0);
+        h[n] = CreateEventW(0, TRUE, FALSE, 0); if (!TrySubmitThreadpoolCallback(pool, h[n++], 0)) return 3;
     }
     else return 2;
     printf("started\n"); fflush(stdout);
