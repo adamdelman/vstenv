@@ -505,7 +505,7 @@ def main(argv=None):
     s.add_argument("action", choices=["list", "show", "set", "reset", "helped", "undo", "share", "update"])
     s.add_argument("kind", nargs="?", choices=["program", "plugin", "install"])
     s.add_argument("name", nargs="?", help="program name (or part of it), a bridged plugin's file name, or an installer's file name")
-    s.add_argument("settings", nargs="*", help="for set: rendering=wine wm_away=on hide_wine=on winver=win11 audio_helpers=on (a plugin: dpi_aware=on); for an install: silent=on winver=win8 ...")
+    s.add_argument("settings", nargs="*", help="for set: rendering=wine wm_away=on hide_wine=on winver=win11 audio_helpers=on reset_inherited_rt=on (a plugin: dpi_aware=on); for an install: silent=on winver=win8 ...")
     s.add_argument("--symptom", help="for share: what you saw, in a sentence")
     s.add_argument("--failed", action="store_true", help="for share: report that the setting did not help")
     s.set_defaults(f=cmd_recipe)

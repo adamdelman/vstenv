@@ -349,6 +349,9 @@ class WatchProgramThreadTest(unittest.TestCase):
             self.assertNotIn("WINE_HIDE_WINE_VERSION", env_for(r"C:\x\App.exe"))
             recipes.set_choice(p, "programs", "App.exe", hide_wine="on")
             self.assertEqual(env_for(r"C:\x\App.exe").get("WINE_HIDE_WINE_VERSION"), "1")
+            self.assertNotIn("WINE_RESET_INHERITED_RT", env_for(r"C:\x\App.exe"))
+            recipes.set_choice(p, "programs", "App.exe", reset_inherited_rt="on")
+            self.assertEqual(env_for(r"C:\x\App.exe").get("WINE_RESET_INHERITED_RT"), "1")
 
 
 class CmdArgvTest(unittest.TestCase):

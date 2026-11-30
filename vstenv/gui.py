@@ -132,6 +132,9 @@ _DPI_PROGRAM_TEXT = {"auto": "What the program itself declares.",
 _AUDIO_TEXT = {"auto": "Off.",
                "on": "For a DAW that runs in vstenv and crackles or drops out at small ASIO buffer sizes. Its main audio thread already has priority; this gives the same to the helper threads the DAW splits its work across. Works only where your user is allowed realtime priority, as low-latency audio setups are.",
                "off": "The helper threads run like the program's other threads."}
+_RESET_RT_TEXT = {"auto": "Off.",
+                  "on": "For a program that runs under realtime scheduling (started with chrt, or a bridge's host) and whose helper threads then run realtime too and take every CPU from the desktop. Its new threads start at normal priority; a thread that asks for realtime later keeps it. Bridged plugins' audio workers may rely on the inherited priority, so leave it off unless they cause the problem.",
+                  "off": "New threads start with the policy of the thread that made them."}
 _VERDICT = {"helped": "helped", "no": "did not help", "": "no verdict yet"}
 _WHO = {"you": "your choice", "recipe": "a shared recipe", "auto": "what the app detected"}
 
@@ -163,6 +166,7 @@ class TroubleshootDialog(Adw.Dialog):
             self.rows["winver"] = self._combo(g, "Windows version it sees", _WINVER_LABELS, _WINVER_TEXT, eff["winver"])
             self.rows["dpi_aware"] = self._combo(g, "High-resolution screen support", _TRI_LABELS, _DPI_PROGRAM_TEXT, eff["dpi_aware"])
             self.rows["audio_helpers"] = self._combo(g, "Give its audio helper threads priority", _TRI_LABELS, _AUDIO_TEXT, eff["audio_helpers"])
+            self.rows["reset_inherited_rt"] = self._combo(g, "Start its new threads at normal priority", _TRI_LABELS, _RESET_RT_TEXT, eff["reset_inherited_rt"])
             if is_browser:
                 self.rows["browser_software_gl"] = self._combo(g, "Software rendering for its browser window", _TRI_LABELS, _GL_TEXT,
                                                                eff["browser_software_gl"])
