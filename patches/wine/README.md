@@ -1021,30 +1021,40 @@ remaining dropout is the host's and PipeWire's scheduling.
 
 ## server-zz-new-thread-not-realtime-<version>.patch
 
+Off by default: only a process started with `WINE_RESET_INHERITED_RT=1` in its
+environment gets it (the server reads `/proc/<pid>/environ` once, as it does
+for `WINE_RT_THREADS`, and a child process inherits the variable). vstenv sets
+it for a program whose `reset_inherited_rt` setting is on: Troubleshoot, a
+shared recipe, or `vstenv recipe set program NAME reset_inherited_rt=on`. For
+bridged plugins, whose host yabridge starts, set the variable in the
+environment of the DAW.
+
 A new Linux thread inherits its creator's scheduling policy, and Wine creates
 Windows threads with plain `pthread_create`. yabridge runs a plugin's setup and
 its own control threads at `SCHED_FIFO` 5 (without `SCHED_RESET_ON_FORK`), so
-every worker the plugin starts from there came out `SCHED_FIFO` 5: generic
+every worker the plugin starts from there comes out `SCHED_FIFO` 5: generic
 threads no one asked to be realtime. SINE Player with 12 instances in one group
 had 20 of them busy at once, which took every CPU from the desktop for about a
-second (dguedry/vstenv#41).
+second (dguedry/vstenv#41). That inheritance is also what gives a bridged
+plugin's audio workers their priority without `audio_helpers`, which is why
+this patch is opt-in.
 
-On Windows a new thread starts at normal priority, whatever its creator's. When
-a new thread first reports to the server (`init_thread`), the server therefore
-sets it back to `SCHED_OTHER` if it is `SCHED_FIFO` or `SCHED_RR`, before it
-applies the thread's Windows priority: a time-critical one still gets `FF` 70.
-The process's first thread is left as started, so `chrt -f <prio> wine prog.exe`
-still makes the main thread realtime. A thread made realtime after it started
-keeps it: yabridge's own audio and parameter threads set `SCHED_FIFO`
-themselves, and so do JACK and pipewire-jack for WineASIO's thread.
+With the variable set, a new thread that first reports to the server
+(`init_thread`) is put back to `SCHED_OTHER` if it is `SCHED_FIFO` or
+`SCHED_RR`, before the thread's Windows priority is applied: a time-critical
+one still gets `FF` 70, as on Windows, where a new thread starts at normal
+priority whatever its creator's. The process's first thread is left as
+started, so `chrt -f <prio> wine prog.exe` still makes the main thread
+realtime. A thread made realtime after it started keeps it: yabridge's own
+audio and parameter threads set `SCHED_FIFO` themselves, and so do JACK and
+pipewire-jack for WineASIO's thread.
 
-Cost: a plugin whose audio workers relied on inheriting yabridge's policy, and
-do not ask for time-critical priority, now runs them `SCHED_OTHER`, as on
-Windows. Threads that ask through MMCSS (`AvSetMmThreadCharacteristics`) get
-nothing either, as Wine's avrt is a stub.
+Cost: a plugin whose audio workers rely on inheriting yabridge's policy, and
+do not ask for time-critical priority, runs them `SCHED_OTHER` with the
+variable set. Threads that ask through MMCSS (`AvSetMmThreadCharacteristics`)
+get nothing either, as Wine's avrt is a stub.
 
 Test: `tests/test_wine_rt.py` starts `rtcheck.exe inherit` under `chrt -f 5`. A
-`CreateThread` thread and a thread-pool worker come out `FF` 5 with the stock
-server and the server of the previous patch, `TS` with this one; a thread set to
-`FF` 83 from outside after it started stays `FF` 83.
-
+`CreateThread` thread and a thread-pool worker come out `FF` 5 without the
+variable (as with the stock server) and `TS` with `WINE_RESET_INHERITED_RT=1`;
+a thread set to `FF` 83 from outside after it started stays `FF` 83.

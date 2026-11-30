@@ -17,7 +17,7 @@ vstenv manager <vendor> apply-pending-update   install an update the manager dow
 vstenv wedge [status|clear]        no Wine GUI can open a window: show it, or restart (and boot) the Wine session
 vstenv webview2 software-gl [on|off]   software rendering for WebView2 apps (the ☰ menu checkbox); no value shows it
 vstenv recipe list | show program|plugin NAME | set program|plugin NAME rendering=wine [wm_away=on] [browser_software_gl=on] [desktop_menu_colors=on] [hide_wine=on]
-vstenv recipe set program NAME hide_wine=on | winver=win7|win8|win10|win11      | dpi_aware=on|off | audio_helpers=on      set plugin NAME dpi_aware=on
+vstenv recipe set program NAME hide_wine=on | winver=win7|win8|win10|win11      | dpi_aware=on|off | audio_helpers=on | reset_inherited_rt=on      set plugin NAME dpi_aware=on
 vstenv recipe show program|plugin NAME     its settings, and the list of what has been tried
 vstenv recipe signin [--email ADDRESS [--as-name NAME]] | signout      sign in to the library: Google in the browser, or a code mailed to ADDRESS
 vstenv recipe use program|plugin NAME      use the most starred recipe other people shared for it (nothing is used unasked)

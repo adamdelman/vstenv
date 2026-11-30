@@ -380,3 +380,24 @@ class AudioHelpersTest(unittest.TestCase):
             recipes.set_choice(p, "programs", "Other.exe", audio_helpers="on"); self.assertEqual(recipes.program_env(p, "Other.exe"), {"WINE_RT_THREADS": "1"})
     def test_the_knob_is_for_programs_only(self):
         self.assertIn("audio_helpers", recipes.KNOBS["programs"]); self.assertNotIn("audio_helpers", recipes.KNOBS["plugins"])
+
+
+class ResetInheritedRtTest(unittest.TestCase):
+    """Resetting an inherited realtime policy is per program and off until the user or a shared recipe turns it on."""
+    def test_off_for_every_program_by_default(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(recipes, "FETCHED", Path(tmp) / "none.json"):
+            p = FakePrefix(tmp)
+            for exe in ("Cubase14.exe", "SINE Player.exe", "Native Access.exe"): self.assertNotIn("WINE_RESET_INHERITED_RT", recipes.program_env(p, exe), exe)
+    def test_a_shared_recipe_turns_it_on_and_the_users_choice_wins(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(recipes, "FETCHED", _table(tmp, {"programs": {"Daw.exe": {"reset_inherited_rt": "on"}}})):
+            p = FakePrefix(tmp)
+            self.assertEqual(recipes.program_env(p, "Daw.exe"), {"WINE_RESET_INHERITED_RT": "1"}); self.assertEqual(recipes.program_env(p, "Other.exe"), {})
+            recipes.set_choice(p, "programs", "Daw.exe", reset_inherited_rt="off"); self.assertEqual(recipes.program_env(p, "Daw.exe"), {})
+            recipes.set_choice(p, "programs", "Other.exe", reset_inherited_rt="on"); self.assertEqual(recipes.program_env(p, "Other.exe"), {"WINE_RESET_INHERITED_RT": "1"})
+    def test_it_is_independent_of_audio_helpers(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(recipes, "FETCHED", Path(tmp) / "none.json"):
+            p = FakePrefix(tmp)
+            recipes.set_choice(p, "programs", "Daw.exe", audio_helpers="on", reset_inherited_rt="on")
+            self.assertEqual(recipes.program_env(p, "Daw.exe"), {"WINE_RT_THREADS": "1", "WINE_RESET_INHERITED_RT": "1"})
+    def test_the_knob_is_for_programs_only(self):
+        self.assertIn("reset_inherited_rt", recipes.KNOBS["programs"]); self.assertNotIn("reset_inherited_rt", recipes.KNOBS["plugins"])

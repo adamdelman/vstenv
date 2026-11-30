@@ -83,15 +83,16 @@ class WineRealtimeTest(unittest.TestCase):
     def tearDown(self):
         self._stop()
 
-    def _start(self, mode, *args, server_rtprio=RT, client_rtprio=RT, cpus=None, wait=True, asks=True, fifo=0):
+    def _start(self, mode, *args, server_rtprio=RT, client_rtprio=RT, cpus=None, wait=True, asks=True, fifo=0, reset=False):
         """Start a fresh server and rtcheck.exe (SCHED_FIFO fifo if set); returns the client Popen. Both are killed after 20 s.
-        The program asks for realtime threads (WINE_RT_THREADS=1) unless asks is False."""
+        The program asks for realtime threads (WINE_RT_THREADS=1) unless asks is False, and for inherited
+        realtime policies to be reset (WINE_RESET_INHERITED_RT=1) if reset is True."""
         pin = ["taskset", "-c", ",".join(map(str, cpus))] if cpus else []
         if fifo: pin += ["chrt", "-f", str(fifo)]
         self._stop()
         self._server("-p5", prefix=["prlimit", f"--rtprio={server_rtprio}", *pin])
         p = subprocess.Popen(["prlimit", f"--rtprio={client_rtprio}", *pin, f"{WINE}/bin/wine", str(self.exe), mode, *args],
-                             env={**self.env, **({"WINE_RT_THREADS": "1"} if asks else {})}, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+                             env={**self.env, **({"WINE_RT_THREADS": "1"} if asks else {}), **({"WINE_RESET_INHERITED_RT": "1"} if reset else {})}, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         self.watch = threading.Timer(20, self._kill_all); self.watch.start()
         self.addCleanup(self.watch.cancel)
         self.addCleanup(lambda: p.poll() is None and p.kill())
@@ -178,14 +179,22 @@ class WineRealtimeTest(unittest.TestCase):
         self.assertEqual(self._sched(t["tc"])[:2], (FIFO, 83))
         self.assertEqual(p.wait(10), 0)
 
-    def test_a_new_thread_does_not_inherit_its_creators_fifo(self):
-        """As yabridge runs a plugin's setup: threads that a SCHED_FIFO 5 thread starts are not realtime; one made so later stays."""
-        p = self._start("inherit", fifo=5); t = self._threads(["child", "elev", "pool"])
+    def test_a_new_thread_does_not_inherit_its_creators_fifo_when_asked(self):
+        """As yabridge runs a plugin's setup, with WINE_RESET_INHERITED_RT=1: threads that a SCHED_FIFO 5 thread starts are not realtime; one made so later stays."""
+        p = self._start("inherit", fifo=5, reset=True); t = self._threads(["child", "elev", "pool"])
         os.sched_setscheduler(t["elev"], FIFO, os.sched_param(83))   # as yabridge's audio threads do for themselves
         time.sleep(0.5)
         self.assertEqual(self._sched(t["child"])[:2], (OTHER, 0))
         self.assertEqual(self._sched(t["pool"])[:2], (OTHER, 0))
         self.assertEqual(self._sched(t["elev"])[:2], (FIFO, 83))
+        self.assertEqual(p.wait(10), 0)
+
+    def test_a_new_thread_keeps_its_creators_fifo_by_default(self):
+        """Without WINE_RESET_INHERITED_RT=1 the threads a SCHED_FIFO 5 thread starts inherit FIFO 5, as with the stock server."""
+        p = self._start("inherit", fifo=5); t = self._threads(["child", "elev", "pool"])
+        time.sleep(0.5)
+        self.assertEqual(self._sched(t["child"])[:2], (FIFO, 5))
+        self.assertEqual(self._sched(t["pool"])[:2], (FIFO, 5))
         self.assertEqual(p.wait(10), 0)
 
     def test_spinners_on_every_cpu_they_have_are_held_back(self):
