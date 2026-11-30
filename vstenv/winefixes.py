@@ -33,9 +33,9 @@ RELEASE_REPO = "adamdelman/vstenv"   # Cubase test build: the patched DLLs come 
 # The exact tarball this build installs, pinned like wine.WINE_BUILD: a different
 # file (a re-uploaded asset, a swapped download) is refused by its sha256 before
 # anything is unpacked. Its manifest.json then checks every DLL inside.
-WINE_FIXES = {"tag": "v0.1.173-cubase.3",
-              "url": f"https://github.com/{RELEASE_REPO}/releases/download/v0.1.173-cubase.3/wine-fixes-11.17.tar.gz",
-              "sha256": "dcb271990b2a35757a751be487661fea9301c8818cb8d6a5355cd33329cf2629"}
+WINE_FIXES = {"tag": "v0.1.173-cubase.5",
+              "url": f"https://github.com/{RELEASE_REPO}/releases/download/v0.1.173-cubase.5/wine-fixes-11.17.tar.gz",
+              "sha256": "14a004487368cf8e8b9cfa62a1be6709e90563a114121b90ce91adf841b93558"}
 PE_DIR = "lib/wine/x86_64-windows"
 MARKER_NAME = "vstenv-wine-fixes.json"
 FIXES = {"dcomp.dll": "DirectComposition (Steinberg's VSTGUI: HALion Sonic 7, Cubase, Dorico; JUCE 8 GUIs: Spitfire Audio), "
