@@ -605,7 +605,7 @@ def main(argv=None):
     s.add_argument("action", choices=["list", "show", "set", "reset", "helped", "undo", "use", "share", "vote", "update", "signin", "signout"])
     s.add_argument("kind", nargs="?", choices=["program", "plugin", "install"])
     s.add_argument("name", nargs="?", help="program name (or part of it), a bridged plugin's file name, or an installer's file name")
-    s.add_argument("settings", nargs="*", help="for set: rendering=wine wm_away=on hide_wine=on winver=win11 (a plugin: dpi_aware=on); for an install: silent=on winver=win8 ...")
+    s.add_argument("settings", nargs="*", help="for set: rendering=wine wm_away=on hide_wine=on winver=win11 audio_helpers=on (a plugin: dpi_aware=on); for an install: silent=on winver=win8 ...")
     s.add_argument("--symptom", help="for share: what was wrong, in a sentence")
     s.add_argument("--email", help="for signin: sign in with a code mailed to this address, without a Google account")
     s.add_argument("--as-name", help="for signin --email, the first time: the name shown on what you share (as a first name and an initial)")

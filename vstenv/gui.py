@@ -129,6 +129,9 @@ _DPI_TEXT = {"auto": "What the app detected: on for Jamstix 4, off for the rest.
 _DPI_PROGRAM_TEXT = {"auto": "What the program itself declares.",
                      "on": "Tell the program it handles high-resolution screens. Try it when its window never opens, or opens empty.",
                      "off": "Treat the program as not handling high-resolution screens, so Wine scales its windows. Try it when its text and controls are tiny."}
+_AUDIO_TEXT = {"auto": "Off.",
+               "on": "For a DAW that runs in vstenv and crackles or drops out at small ASIO buffer sizes. Its main audio thread already has priority; this gives the same to the helper threads the DAW splits its work across. Works only where your user is allowed realtime priority, as low-latency audio setups are.",
+               "off": "The helper threads run like the program's other threads."}
 _VERDICT = {"helped": "helped", "no": "did not help", "": "no verdict yet"}
 _WHO = {"you": "your choice", "recipe": "a shared recipe", "auto": "what the app detected"}
 
@@ -159,6 +162,7 @@ class TroubleshootDialog(Adw.Dialog):
             self.rows["hide_wine"] = self._combo(g, "Hide Wine from the program", _TRI_LABELS, _HIDE_WINE_PROGRAM_TEXT, eff["hide_wine"])
             self.rows["winver"] = self._combo(g, "Windows version it sees", _WINVER_LABELS, _WINVER_TEXT, eff["winver"])
             self.rows["dpi_aware"] = self._combo(g, "High-resolution screen support", _TRI_LABELS, _DPI_PROGRAM_TEXT, eff["dpi_aware"])
+            self.rows["audio_helpers"] = self._combo(g, "Give its audio helper threads priority", _TRI_LABELS, _AUDIO_TEXT, eff["audio_helpers"])
             if is_browser:
                 self.rows["browser_software_gl"] = self._combo(g, "Software rendering for its browser window", _TRI_LABELS, _GL_TEXT,
                                                                eff["browser_software_gl"])

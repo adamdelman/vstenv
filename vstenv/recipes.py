@@ -48,7 +48,7 @@ TRISTATE = ("auto", "on", "off")
 # "installs" are remedies for running an installer file (remedies.py), keyed
 # by the file's name; a key may hold * for the version part of a name.
 KNOBS = {"programs": {"rendering": RENDERING, "wm_away": TRISTATE, "browser_software_gl": TRISTATE,
-                      "desktop_menu_colors": TRISTATE, "hide_wine": TRISTATE, "winver": remedies.WINVERS, "dpi_aware": TRISTATE},
+                      "desktop_menu_colors": TRISTATE, "hide_wine": TRISTATE, "winver": remedies.WINVERS, "dpi_aware": TRISTATE, "audio_helpers": TRISTATE},
          "plugins": {"rendering": RENDERING, "hide_wine": TRISTATE, "force_dnd": TRISTATE, "dpi_aware": TRISTATE},
          "installs": dict(remedies.KNOBS)}
 KINDS = tuple(KNOBS)
@@ -66,6 +66,7 @@ KNOB_TEXT = {
     "browser_software_gl": "Software rendering for its embedded browser window (a window that stays blank or black)",
     "desktop_menu_colors": "Copy the desktop theme's (Plasma or GNOME) window colours into Wine's menu colours (the native menu bar stays white on a dark theme); off unless set on",
     "hide_wine": "Hide Wine from the plugin or program (JUCE 8.0.13 and later: an empty panel, missing artwork; never for iLok-protected ones)",
+    "audio_helpers": "Give the program's audio helper threads priority (crackles or dropouts at small ASIO buffer sizes in a DAW running in vstenv, such as Cubase); off unless set on",
     "winver": "The Windows version the program is told it runs on (it says this Windows is not supported, or a feature is missing)",
     "dpi_aware": "High-resolution screen support (a window that never opens or opens empty; for a program, off is for text and controls that are tiny)",
     "force_dnd": "Fix dropping files onto the plugin (files dropped onto it never arrive because the DAW's own window catches them; known in REAPER)",
@@ -73,6 +74,7 @@ KNOB_TEXT = {
 # Short names for a setting and its values, for the list of what has been tried.
 KNOB_LABEL = {"rendering": "Direct3D", "wm_away": "Keep the window manager away", "browser_software_gl": "Software rendering for its browser window",
               "desktop_menu_colors": "Desktop theme colours in menus", "hide_wine": "Hide Wine", "winver": "Windows version",
+              "audio_helpers": "Priority for its audio helper threads",
               "force_dnd": "Fix dropping files onto the plugin", "dpi_aware": "High-resolution screen support",
               "silent": "Install without its windows", "disable_dll": "Wine component switched off", "as_program": "Kept as a program, not run as a setup"}
 VALUE_LABEL = {"auto": "Auto", "on": "On", "off": "Off", "dxvk": "DXVK", "wine": "Wine's Direct3D", "gdi": "No Direct3D 11",
@@ -473,6 +475,12 @@ def program_env(p: Prefix, exe_name: str) -> dict:
     # (2: per monitor, 0: unaware, so Wine scales its windows). Its child processes inherit the variable.
     dpi = eff["dpi_aware"][0]
     if dpi != "auto": env["WINE_DPI_AWARENESS"] = "2" if dpi == "on" else "0"
+    # A DAW that runs in Wine splits each buffer across worker threads it marks time-critical, and its
+    # audio callback waits for them. The patched wineserver runs such threads SCHED_FIFO, but only in a
+    # process started with this variable (patches/wine/README.md, server-realtime-priority): plugins
+    # bridged into a Linux DAW already have realtime workers through yabridge, and nothing else gains.
+    # Nothing is guessed from the program's name; a DAW it helps gets a recipe in the table.
+    if eff["audio_helpers"][0] == "on": env["WINE_RT_THREADS"] = "1"
     return env
 
 

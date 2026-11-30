@@ -364,3 +364,19 @@ class OfferedRecipesTest(unittest.TestCase):
             f = _table(tmp, {"programs": {"X.exe": {"rendering": "wine", "id": "r1", "helped": 2, "failed": 0, "by": "Al B."}}})
             with mock.patch.object(recipes, "FETCHED", f):
                 self.assertEqual([e["id"] for e in recipes.offered_all("programs", "X.exe")], ["r1"])
+
+
+class AudioHelpersTest(unittest.TestCase):
+    """Realtime audio helper threads are per program and off until the user or a shared recipe turns them on: no guessing by name."""
+    def test_off_for_every_program_by_default(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(recipes, "FETCHED", Path(tmp) / "none.json"):
+            p = FakePrefix(tmp)
+            for exe in ("Cubase14.exe", "SINE Player.exe", "Native Access.exe"): self.assertNotIn("WINE_RT_THREADS", recipes.program_env(p, exe), exe)
+    def test_a_shared_recipe_turns_it_on_and_the_users_choice_wins(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(recipes, "FETCHED", _table(tmp, {"programs": {"Daw.exe": {"audio_helpers": "on"}}})):
+            p = FakePrefix(tmp)
+            self.assertEqual(recipes.program_env(p, "Daw.exe"), {"WINE_RT_THREADS": "1"}); self.assertEqual(recipes.program_env(p, "Other.exe"), {})
+            recipes.set_choice(p, "programs", "Daw.exe", audio_helpers="off"); self.assertEqual(recipes.program_env(p, "Daw.exe"), {})
+            recipes.set_choice(p, "programs", "Other.exe", audio_helpers="on"); self.assertEqual(recipes.program_env(p, "Other.exe"), {"WINE_RT_THREADS": "1"})
+    def test_the_knob_is_for_programs_only(self):
+        self.assertIn("audio_helpers", recipes.KNOBS["programs"]); self.assertNotIn("audio_helpers", recipes.KNOBS["plugins"])
