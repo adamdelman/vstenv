@@ -76,9 +76,10 @@ class WineRealtimeTest(unittest.TestCase):
     def tearDown(self):
         self._stop()
 
-    def _start(self, mode, *args, server_rtprio="98", client_rtprio="98", cpus=None, wait=True):
-        """Start a fresh server and rtcheck.exe; returns the client Popen. Both are killed after 20 s."""
+    def _start(self, mode, *args, server_rtprio="98", client_rtprio="98", cpus=None, wait=True, fifo=0):
+        """Start a fresh server and rtcheck.exe (SCHED_FIFO fifo if set); returns the client Popen. Both are killed after 20 s."""
         pin = ["taskset", "-c", ",".join(map(str, cpus))] if cpus else []
+        if fifo: pin += ["chrt", "-f", str(fifo)]
         self._stop()
         self._server("-p5", prefix=["prlimit", f"--rtprio={server_rtprio}", *pin])
         p = subprocess.Popen(["prlimit", f"--rtprio={client_rtprio}", *pin, f"{WINE}/bin/wine", str(self.exe), mode, *args],
@@ -158,6 +159,16 @@ class WineRealtimeTest(unittest.TestCase):
         os.sched_setscheduler(t["tc"], FIFO | RESET_ON_FORK, os.sched_param(83))   # unprivileged, it cannot drop the flag
         time.sleep(1.0)
         self.assertEqual(self._sched(t["tc"])[:2], (FIFO, 83))
+        self.assertEqual(p.wait(10), 0)
+
+    def test_a_new_thread_does_not_inherit_its_creators_fifo(self):
+        """As yabridge runs a plugin's setup: threads that a SCHED_FIFO 5 thread starts are not realtime; one made so later stays."""
+        p = self._start("inherit", fifo=5); t = self._threads(["child", "elev", "pool"])
+        os.sched_setscheduler(t["elev"], FIFO, os.sched_param(83))   # as yabridge's audio threads do for themselves
+        time.sleep(0.5)
+        self.assertEqual(self._sched(t["child"])[:2], (OTHER, 0))
+        self.assertEqual(self._sched(t["pool"])[:2], (OTHER, 0))
+        self.assertEqual(self._sched(t["elev"])[:2], (FIFO, 83))
         self.assertEqual(p.wait(10), 0)
 
     def test_spinners_on_every_cpu_they_have_are_held_back(self):

@@ -1,0 +1,21 @@
+--- a/server/thread.c
++++ b/server/thread.c
+@@ -2043,6 +2043,18 @@
+     current->unix_tid = req->unix_tid;
+     current->teb      = req->teb;
+     current->entry_point = req->entry;
++#if defined(__linux__) && defined(RLIMIT_NICE)
++    /* A Windows thread starts at normal priority, never at its creator's. A SCHED_FIFO creator
++     * (yabridge runs a plugin's setup at SCHED_FIFO 5) would hand its policy to every worker the
++     * plugin starts, and busy workers then take every CPU from the desktop. A thread made
++     * realtime after it started (JACK's, yabridge's own audio threads, chrt) keeps it. */
++    {
++        struct sched_param param = { 0 };
++        int policy = sched_getscheduler( current->unix_tid ) & ~SCHED_RESET_ON_FORK;
++
++        if (policy == SCHED_FIFO || policy == SCHED_RR) sched_setscheduler( current->unix_tid, SCHED_OTHER, &param );
++    }
++#endif
+ 
+     init_thread_context( current );
+     if (!current->is_system) generate_debug_event( current, DbgCreateThreadStateChange, &req->entry );

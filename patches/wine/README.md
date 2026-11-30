@@ -981,6 +981,35 @@ ntsync, 128 samples is clean as well, and the audio threads wait in
 graph also drops 2 to 8 periods a minute at 64 samples, so part of any
 remaining dropout is the host's and PipeWire's scheduling.
 
+## server-zz-new-thread-not-realtime-<version>.patch
+
+A new Linux thread inherits its creator's scheduling policy, and Wine creates
+Windows threads with plain `pthread_create`. yabridge runs a plugin's setup and
+its own control threads at `SCHED_FIFO` 5 (without `SCHED_RESET_ON_FORK`), so
+every worker the plugin starts from there came out `SCHED_FIFO` 5: generic
+threads no one asked to be realtime. SINE Player with 12 instances in one group
+had 20 of them busy at once, which took every CPU from the desktop for about a
+second (dguedry/vstenv#41).
+
+On Windows a new thread starts at normal priority, whatever its creator's. When
+a new thread first reports to the server (`init_thread`), the server therefore
+sets it back to `SCHED_OTHER` if it is `SCHED_FIFO` or `SCHED_RR`, before it
+applies the thread's Windows priority: a time-critical one still gets `FF` 70.
+The process's first thread is left as started, so `chrt -f <prio> wine prog.exe`
+still makes the main thread realtime. A thread made realtime after it started
+keeps it: yabridge's own audio and parameter threads set `SCHED_FIFO`
+themselves, and so do JACK and pipewire-jack for WineASIO's thread.
+
+Cost: a plugin whose audio workers relied on inheriting yabridge's policy, and
+do not ask for time-critical priority, now runs them `SCHED_OTHER`, as on
+Windows. Threads that ask through MMCSS (`AvSetMmThreadCharacteristics`) get
+nothing either, as Wine's avrt is a stub.
+
+Test: `tests/test_wine_rt.py` starts `rtcheck.exe inherit` under `chrt -f 5`. A
+`CreateThread` thread and a thread-pool worker come out `FF` 5 with the stock
+server and the server of the previous patch, `TS` with this one; a thread set to
+`FF` 83 from outside after it started stays `FF` 83.
+
 ## dcomp-zzz-skip-unchanged-tick-<version>.patch
 
 With the off-screen frame, every compositor tick copied the whole window to
