@@ -1,9 +1,9 @@
 # VST Environment for Linux
 
-> **Cubase test build (v0.1.171-cubase.3).** This branch is a test build of the
+> **Cubase test build (v0.1.173-cubase.2).** This branch is a test build of the
 > Cubase 14–16 fixes, not an official vstenv release. To try it, download
 > `vstenv.flatpak` from the
-> [v0.1.171-cubase.3 release](https://github.com/adamdelman/vstenv/releases/tag/v0.1.171-cubase.3)
+> [v0.1.173-cubase.2 release](https://github.com/adamdelman/vstenv/releases/tag/v0.1.173-cubase.2)
 > and install it:
 >
 > ```sh
@@ -460,7 +460,7 @@ Downloads the app makes, checked by sha256. A file that doesn't match is refused
 | What | URL | sha256 |
 |---|---|---|
 | Wine 11.17 (`vstenv/wine.py`) | https://github.com/Kron4ek/Wine-Builds/releases/download/11.17/wine-11.17-staging-amd64-wow64.tar.xz | `278d80f3073f1a81386baafb41b83638d89eedaffb640f31599855145ed4fd7b` |
-| Wine fixes (`vstenv/winefixes.py`) | https://github.com/adamdelman/vstenv/releases/download/v0.1.171-cubase.1/wine-fixes-11.17.tar.gz | `9bc5d4cf2e1c62fe88649c011712ddd46d0f7e388929295f8033efd060a259dd` |
+| Wine fixes (`vstenv/winefixes.py`) | https://github.com/adamdelman/vstenv/releases/download/v0.1.173-cubase.1/wine-fixes-11.17.tar.gz | `b585811681db7ed043f79d3a11c03887520eccd3af088ac451360881aa12a670` |
 
 Each DLL in the Wine-fixes archive is also checked against the archive's `manifest.json`.
 yabridge is not pinned. The app takes it from the latest
