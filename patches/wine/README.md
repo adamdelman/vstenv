@@ -772,6 +772,29 @@ shipped `win32u.so`, drawn 3 of 3 with the stock one, drawn 4 of 4 with the
 patch; Softube Central unchanged. Not tested: SynthEdit, which the invalidation
 was written for in the fork it came from.
 
+## dcomp-zzz-direct-single-visual-<version>.patch
+
+Follow-up to the four Cubase 14 dcomp patches (`dcomp-swapchain-present-offscreen`
+and the three `dcomp-zz-*` after it), for what they cost programs that do not
+need them. As submitted, the series raised SINE Player (a JUCE 8 plugin in
+REAPER, editor open) from 60 % to 71-72 % of a core.
+
+- A visual tree with one drawing visual and no composed window above it is
+  drawn straight onto the window, as before the series. The off-screen frame
+  exists to hide a partly composed frame and to put a child target over its
+  parent's frame; such a tree has neither, and a JUCE 8 editor is exactly that.
+- wined3d sets the `__wine_dcomp_comp_alpha` property when the composition
+  buffer is created, not on every present (a server call per frame).
+- The composed-window property holds a target pointer; the ancestor walk stops
+  at the first window of another process, whose pointer would mean nothing here.
+- "Target has no root" is a TRACE (it printed a FIXME on every tick).
+
+Percent of one core in REAPER, stock / series as submitted / with this patch:
+SINE Player 60 / 71-72 / 60-61, Squash 121 / 124-126 / 119-122, Kontakt 8
+16 / 16 / 16. Not tested here: the off-screen path itself (several visuals,
+child targets), which is what Cubase uses; there is no Cubase on the test
+machine.
+
 ## dwrite-text-source-single-chunk-<version>.patch
 
 SINE Player 1.4.5 crashed at start with a page fault at `dwrite+0x2b0f7`
@@ -1010,25 +1033,3 @@ Test: `tests/test_wine_rt.py` starts `rtcheck.exe inherit` under `chrt -f 5`. A
 server and the server of the previous patch, `TS` with this one; a thread set to
 `FF` 83 from outside after it started stays `FF` 83.
 
-## dcomp-zzz-skip-unchanged-tick-<version>.patch
-
-With the off-screen frame, every compositor tick copied the whole window to
-the screen, also when nothing had changed: a JUCE 8 plugin editor (SINE
-Player in REAPER) went from about 60% to 71-72% of a core, Squash from 121%
-to 124-126% (maintainer's measurement). A target's tick is now skipped unless
-the frame is new or resized, the window became visible, the visual tree was
-committed or a surface was drawn into, a composition swapchain presented
-(wined3d puts its present count in the high half of the
-`__wine_dcomp_comp_size` window property; a swapchain without that window,
-DXVK's windowless composition swapchain, is asked by `GetLastPresentCount()`),
-the composed ancestor of a child target drew, or a visual has content that
-gives no such sign. One tick in 60 draws anyway. Measured with SINE Player in
-REAPER under a private kwin/Xwayland (% of one core, 3 runs each): with DXVK,
-main 61.8/62.1/62.3, this patch 60.3/61.0/60.0 (before the
-`GetLastPresentCount()` fallback every tick drew, about 72); with software GL,
-main 17.5/17.8/17.5, this patch 17.4/17.4/17.7. A test program that presents
-three colours to a DXVK composition swapchain without a Commit read each one
-back from the window (a build that ignores the count showed 6 of 9 stale). What a
-program paints onto its own window outside the visuals is replaced by the
-retained frame only on a tick that draws (see the limit under
-`dcomp-zz-recompose-on-restore`). Layers on `dcomp-zz-swapchain-alpha-blend`.

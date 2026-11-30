@@ -193,11 +193,19 @@ loads these plugins too.
 2. **A program or plugin that draws wrong, flickers or misbehaves:** click the
    gear button beside it (on the Programs tab, or beside a plugin on the Plugins
    tab). **Troubleshoot** offers a few settings to try, each with a line on when
-   it helps. Keep the one that works. **Share this recipe…** sends your fix to
-   the project, so it can reach everyone else too.
+   it helps. Change one at a time, press **Apply**, then start the program (or
+   reload the plugin) and look. The dialog keeps a list of **what you have
+   tried**: say **It helped** to keep a change, or **No, undo it** to put it
+   back. **Share this recipe…** sends your fix to the community library. Recipes
+   other people shared for the same program or plugin are listed there too,
+   the most starred first. None is used unless you press **Use it**; if it
+   works for you, give it a star so the next person knows which to trust. Sharing and starring sign you in once: with Google in your browser, or,
+   without a Google account, with a six-digit code the library mails to your
+   address. Nothing about you goes with a recipe but your first name.
 3. **An installer that fails:** the app explains what went wrong where it can,
-   and offers ways to run it again, with the most likely one first. **Share this
-   failure…** reports it.
+   and offers ways to run it again, with the most likely one first. A way that
+   worked can be shared like a recipe; **Share this failure…** reports one that
+   did not, as an issue on GitHub.
 4. **Still stuck?** Click **Save a diagnostic report** on the Health tab, and
    [open an issue](https://github.com/dguedry/vstenv/issues) with it attached.
    The report leaves out your serial numbers, licence tokens and home folder path.
@@ -353,10 +361,10 @@ and drag sounds or MIDI out of a plugin (Kontakt, sample players, drum machines)
 into your DAW or a folder. This works in DAWs running under X11 or XWayland, which
 covers nearly all of them.
 
-**In REAPER**, files dropped onto a plugin land in REAPER's FX window instead of
-the plugin. Click the gear button beside the plugin on the Plugins tab and set
-**Drop files onto the plugin in REAPER** to On. Then remove the plugin and add it
-again in REAPER.
+If files you drop onto a plugin never arrive, the DAW's own window is catching
+them. **REAPER** is the one DAW known to do this. Click the gear button beside
+the plugin on the Plugins tab and set **Fix dropping files onto the plugin** to
+On. Then remove the plugin and add it again in your DAW.
 
 ### Keeping sample libraries on another drive
 
