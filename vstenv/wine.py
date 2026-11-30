@@ -14,6 +14,7 @@ from .progress import null_reporter
 # the wow64 flavour needs no 32-bit host libraries. Bump deliberately; the
 # NI fixes were verified on wine-staging 9/10/11 so major bumps are low-risk.
 WINE_BUILD = {
+    "tag": "11.17",
     "name": "wine-11.17-staging-amd64-wow64",
     "url": "https://github.com/Kron4ek/Wine-Builds/releases/download/11.17/wine-11.17-staging-amd64-wow64.tar.xz",
     "sha256": "278d80f3073f1a81386baafb41b83638d89eedaffb640f31599855145ed4fd7b",
@@ -34,22 +35,10 @@ class WineBuild:
         try: return subprocess.run([str(self.wine), "--version"], capture_output=True, text=True, timeout=20).stdout.strip()
         except Exception: return "unknown"
 
-RELEASE_REPO = "dguedry/vstenv"     # every release carries the Wine tarball yabridge was built against
-
 def wine_tarball_sources(build=WINE_BUILD) -> list[tuple[str, str]]:
-    """Where to get the pinned Wine, in order: the app's own latest release (the
-    tested tarball, served with the app), then the upstream build server. The
-    sha256 is the same either way, so a swapped file is refused."""
-    from .download import text
-    import json
-    name = build["name"] + ".tar.xz"; out = []
-    try:
-        rel = json.loads(text(f"https://api.github.com/repos/{RELEASE_REPO}/releases/latest"))
-        a = next((a for a in rel.get("assets", []) if a.get("name") == name), None)
-        if a: out.append((a["browser_download_url"], f"{RELEASE_REPO} release {rel.get('tag_name', '')}"))
-    except Exception: pass
-    out.append((build["url"], "upstream build"))
-    return out
+    """Where to get the pinned Wine: one fixed URL. No lookup of a "latest"
+    release; fetch() refuses any file whose sha256 differs from the pin."""
+    return [(build["url"], f"Kron4ek Wine-Builds {build['tag']}")]
 
 def provision(reporter=None, build=WINE_BUILD) -> WineBuild:
     """Download+extract the pinned wine build if missing. Returns the build."""

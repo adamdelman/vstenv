@@ -209,8 +209,8 @@ jobs:
           mkdir wine && tar -xJf wine.tar.xz -C wine --strip-components=1
       - run: scripts/build-yabridge.sh "$PWD/wine" "$PWD/out"
       # The very tarball yabridge was built against ships with the release too, so
-      # the app fetches the tested Wine from its own release first and only falls
-      # back to the upstream build server (wine.py: wine_tarball_sources).
+      # a reader can compare it with the upstream file. The app does not use it:
+      # it downloads the pinned upstream URL (wine.py: wine_tarball_sources).
       - name: Keep the pinned Wine tarball for the release
         run: cp wine.tar.xz "out/$(python3 -c 'from vstenv.wine import WINE_BUILD; print(WINE_BUILD["name"])').tar.xz"
       - uses: actions/upload-artifact@v4
