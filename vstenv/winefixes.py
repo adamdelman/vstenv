@@ -53,6 +53,8 @@ FIXES = {"dcomp.dll": "DirectComposition (Steinberg's VSTGUI: HALion Sonic 7, Cu
          "hidparse.sys": "HID controls with hundreds of usages reach Windows programs (Komplete Kontrol S-series MK1 keyboards)",
          "iphlpapi.dll": "listing the network adapters is cheap (KORG's TRITON lists them thousands of times as it starts: a minute, now seconds)",
          "x86_64-unix/nsiproxy.so": "the adapter list holds only interfaces that exist (it grew with every container or VPN interface since Wine started)",
+         "sechost.dll": "a service's failure actions can be read (WiX installers read them before setting their own: iLok License Support 6 stopped there)",
+         "i386-windows/sechost.dll": "the same, for 32-bit installer steps",
          "powershell.exe": "answers \"is this program running?\" honestly (electron-builder installers: Softube Central)",
          "i386-windows/powershell.exe": "the same, for 32-bit installers",
          "wineasio.dll": "WineASIO's PE half: an ASIO driver over JACK/PipeWire for low-latency audio (Cubase); off until `vstenv wineasio enable`",
@@ -108,8 +110,10 @@ def has(build: wine.WineBuild | None, dll: str) -> bool: return dll in installed
 def status(build: wine.WineBuild | None) -> dict:
     inst = installed(build)
     # only what the installed tarball carries: an older release without bin/wineserver is complete, not missing it for good
-    offered = set((marker(build) or {}).get("offered") or FIXES)
-    missing = [d for d in FIXES if d in offered and d not in inst]
+    m = marker(build) or {}
+    offered = set(m.get("offered") or FIXES)
+    rejected = m.get("rejected") or {}      # a server that failed its start check is not missing: retried when the tarball carries another
+    missing = [d for d in FIXES if d in offered and d not in inst and d not in rejected]
     return {"installed": not missing, "files": sorted(inst), "missing": missing, "asset": asset_name(build), "marker": marker(build) if build else None}
 
 def _locate(build, r) -> tuple[Path | None, str, str]:
@@ -153,11 +157,13 @@ def install(build: wine.WineBuild, reporter=None, force=False) -> dict[str, str]
         man = json.loads(src.read_text()); src = src.parent
         if man.get("wine_version") != wine_version(build):
             r.fail(f"{tgz.name} is for Wine {man.get('wine_version')}, this build is {wine_version(build)}"); return installed(build)
-        done = {}
+        done, rejected = {}, {}
+        was_rejected = (marker(build) or {}).get("rejected") or {}
         try:
             for name, sha in man.get("files", {}).items():
                 f = src / name
                 if not f.exists() or _sha(f) != sha: r.log(f"{name}: missing or hash mismatch in {tgz.name}; skipped"); continue
+                if not force and was_rejected.get(name) == sha: rejected[name] = sha; continue   # same build failed before: not checked again
                 dst = dest(build, name); dst.parent.mkdir(parents=True, exist_ok=True)
                 orig = dst.with_suffix(dst.suffix + ".orig")
                 if dst.exists() and not orig.exists() and _sha(dst) != sha: shutil.copy2(dst, orig)
@@ -167,12 +173,12 @@ def install(build: wine.WineBuild, reporter=None, force=False) -> dict[str, str]
                 if name.startswith("bin/") and not _runs(dst):   # a server that does not start breaks every program
                     r.log(f"{name} from {tgz.name} does not run here; the stock one is back")
                     if orig.exists(): shutil.copy2(orig, tmpf); tmpf.replace(dst)
-                    continue
+                    rejected[name] = sha; continue
                 done[name] = sha
         finally:   # record what did land even if a later copy failed (disk full): status() must not deny a DLL that is in place
             m = marker(build) or {}
             files = dict(m.get("files") or {}); files.update(done)
-            (build.root / MARKER_NAME).write_text(json.dumps({"wine_version": wine_version(build), "files": files, "source": label, "release": tag, "offered": sorted(man.get("files", {})),
+            (build.root / MARKER_NAME).write_text(json.dumps({"wine_version": wine_version(build), "files": files, "source": label, "release": tag, "offered": sorted(man.get("files", {})), "rejected": rejected,
                                                                "patches": man.get("patches", []), "installed": date.today().isoformat()}, indent=2))
     (r.ok if done else r.fail)(", ".join(f"{n} ({FIXES.get(n, 'patched')})" for n in done) if done else "nothing usable in the tarball")
     return installed(build)

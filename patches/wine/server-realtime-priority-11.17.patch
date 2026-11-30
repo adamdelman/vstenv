@@ -24,7 +24,7 @@
 + * they may run on would starve this (SCHED_OTHER) server too. So the threads the server makes
 + * realtime are watched by a guard thread of its own that runs SCHED_FIFO above all of them:
 + * every 250 ms, a thread that ran more than 80% of the time since the last look (at least 200 ms) goes back
-+ * to SCHED_OTHER for a second, as Windows' MMCSS keeps 20% of the CPU for other threads.
++ * to SCHED_OTHER for a second, so ordinary work always gets some CPU.
 + * The guard only sees this table of unix ids (under rt_mutex, which inherits priority, so
 + * the main loop holding it is not starved); it never touches the server's objects. */
 +struct rt_entry

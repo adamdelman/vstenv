@@ -837,77 +837,146 @@ Checked with the ASIO client: after `inputs 4`, `fixed-buffer 0`, `buffer 256`
 the driver reports 4 inputs and a 16 to 8192 range with 256 preferred, and
 `ControlPanel()` runs the launcher.
 
+## sechost-query-failure-actions (iLok License Support 6, issue #38)
+
+`sechost-query-failure-actions-11.17.patch` makes
+`QueryServiceConfig2(SERVICE_CONFIG_FAILURE_ACTIONS)` answer. Wine's service
+manager accepts failure actions and drops them, and its client side refused to
+read them (`ERROR_INVALID_LEVEL`). WiX's `util:ServiceConfig` reads a service's
+current actions before it sets its own, so every setup that uses it on an
+existing service stopped:
+
+    ExecServiceConfig:  Error 0x8007007c: Failed to get current service config info.
+
+The query now reports an empty `SERVICE_FAILURE_ACTIONS`, with the usual
+`ERROR_INSUFFICIENT_BUFFER` first when the buffer is too small.
+
+That step runs in a 32-bit helper (`Wix4UtilCA_X86`), so the DLL is built for
+both bitnesses: `scripts/build-wine-fixes.sh` configures the tree a third time
+with `--enable-archs=i386,x86_64` and builds `I386_MODULES` into
+`i386-windows/`.
+
+PACE's installer (`LicenseSupport.exe`, 6.0.2.6879, a WiX v5 Burn bundle) needs
+two more things, both outside Wine's source:
+
+- **A .NET runtime.** Its custom actions are managed code (WiX DTF, `SfxCA`);
+  with `mscoree` disabled, as it is in a prefix without Wine Mono, they fail
+  with "Failed to get requested CLR info" and the property the launch condition
+  reads is never set. `programs.install` installs Wine Mono before it runs a
+  Burn bundle.
+- **rundll32 knowing Windows 10.** `SetCompatibleOSVersion` asks .NET for
+  `Environment.OSVersion.Major >= 10`. SfxCA runs managed actions in
+  `rundll32.exe`; Wine's has no manifest, so `GetVersionEx` gives it 6.2 as
+  Windows does for a program that does not declare Windows 10. Wine reads
+  `<exe>.manifest` beside a program that has none built in, so setup writes
+  `rundll32.exe.manifest` with the supportedOS ids into `system32` and
+  `syswow64` (`runtime.rundll32_manifest`).
+
+Measured in a scratch prefix on 11.17: `msiexec /i LicenseSupport.msi /qn`
+failed at LaunchConditions; with Mono it logged `OSVersion=6 >= 10 == False`;
+with the manifest `OSVersion=10 >= 10 == True` and it failed at
+`Wix4ExecServiceConfig_X86`; with the 32-bit sechost it installed, and so did
+the unmodified bundle (`LicenseSupport.exe /quiet`: "Apply complete, result:
+0x0"). The bundle's Bonjour and VC++ 14.24 packages are not vital; the VC++
+ones exited 0x583 there. Not tested: the bundle's own window, iLok License
+Manager 6 signing in, a USB iLok.
+
 ## server-realtime-priority-<version>.patch
 
 Wine's server maps a thread's Windows priority to a nice value only ("FIXME:
-handle realtime priorities"), so the threads a DAW marks
-`THREAD_PRIORITY_TIME_CRITICAL` for its audio (Cubase's 14 "Audio Realtime"
-workers) ran `SCHED_OTHER` at nice -11 and lost the CPU to ordinary work. At a
-64-sample WineASIO buffer (1.33 ms) that dropped whole periods in Cubase 14, 15
-and 16. The patch puts a thread of priority 15 or more on `SCHED_FIFO`:
-time-critical, and also highest in the high class, which Windows ranks the same
-(Cubase runs in `HIGH_PRIORITY_CLASS`; its "Audio Realtime" threads are
-time-critical, its "Audio Prefetch" threads highest, both priority 15, seen with
-a tracing server), and so every thread of a
-`REALTIME_PRIORITY_CLASS` process, at 70 (priority 15) to 80
-(priority 31), below PipeWire's data loop
-(83 here, 88 by default) and JACK's, and capped by the program's own
-`RLIMIT_RTPRIO` (the kernel checks the limit of the thread being changed, not the
-server's; a soft limit below the hard one is raised first). It uses
-`SCHED_RESET_ON_FORK`, so a child process never inherits it, and puts a thread
-back on `SCHED_OTHER` when its priority drops. A thread that is already realtime
-and that the server did not make so is left alone: WineASIO's callback runs in
-pipewire-jack's data loop, a Wine thread PipeWire itself puts on FIFO 83, and a
-host calling `SetThreadPriority` on it must neither lower it to 70 nor drop it to
-`SCHED_OTHER`. The same goes for a thread the server made realtime and someone
-else then changed: before changing a thread again the server checks that it still
-has the policy and priority the server gave it.
+handle realtime priorities"). The threads a DAW marks time-critical for audio
+(Cubase's "Audio Realtime" workers) therefore ran `SCHED_OTHER` at nice -11 and
+lost the CPU to ordinary work. At a 64-sample WineASIO buffer (1.33 ms), Cubase
+14, 15 and 16 dropped whole periods.
 
-Realtime throttling can be off (`sched_rt_runtime_us` -1, or equal to the
-period, as on the machine this was made on), and then a `SCHED_FIFO` thread that
-spins keeps its CPU for good; threads that spin on every CPU they may use would
-also starve the server itself (`SCHED_OTHER`), so a check in its main loop is no
-guard. The server starts a guard thread of its own on `SCHED_FIFO` above every
-thread it makes realtime (81, or the server's `RLIMIT_RTPRIO`, and the threads
-then go at most one below it); without one (no rights) no thread is made
-realtime. Every 250 ms the guard reads the CPU time (`schedstat`) of each thread
-the server made realtime: one that ran more than 80% of the measured time since
-the last look (at least 200 ms) goes back to `SCHED_OTHER` (its nice value) for
-a second, then realtime again, much as Windows' MMCSS keeps 20% of the CPU for
-other threads. It works from a table of unix ids that the main loop fills under a
-priority-inheriting lock, and never touches the server's objects. An audio thread that sleeps between periods is
-never held back. With `RLIMIT_RTPRIO` 0 (no
-`@audio`/`@realtime` limits), or when the kernel refuses, nothing changes: the
-nice mapping applies as before. Wine-Staging carried an opt-in version of this
-(`server-Realtime_Priority`, set by `STAGING_RT_PRIORITY_BASE`) until February
-2025; this one needs no variable. Only `bin/wineserver` is rebuilt, from the
-second configure (which keeps inotify, as the pinned build has it).
+**Policy.** A thread of Windows priority 15 or more runs `SCHED_FIFO`. That
+covers time-critical, highest in the high class (Cubase runs in
+`HIGH_PRIORITY_CLASS`) and every thread of a `REALTIME_PRIORITY_CLASS` process.
+The priority is 70 (Windows 15) to 80 (Windows 31), below the data loops of
+PipeWire (88 by default) and JACK. The cap is the program's own `RLIMIT_RTPRIO`;
+the kernel checks the limit of the thread being changed, not the server's. A
+soft limit below the hard one is raised first. `SCHED_RESET_ON_FORK` stops child
+processes inheriting the policy, and a thread returns to `SCHED_OTHER` when its
+priority drops.
 
-Checked with a test program (`SetThreadPriority` time-critical, then normal):
-stock, the thread runs `TS` nice -11; patched, `FF` 70, then `TS` nice 0 again;
-in the realtime class `FF` 75 to 80; a thread put on `FF` 83 from outside stays
-`FF` 83 through time-critical and back to normal; a time-critical thread that
-spins alternates a quarter second at `FF` 70 and a second at `TS` nice -11, while one that
-works 1 ms in 3 stays `FF` 70, also with two spinners and the server pinned to the same two CPUs;
-a program with `RLIMIT_RTPRIO` 50 under a server with 98 gets `FF` 50, one with soft 0 and hard 98 `FF` 70; under `prlimit --rtprio=0` (both for the
-server and for the client only) `TS` nice -11, no message. `tests/test_wine_rt.py` runs these
-checks on a real Wine (`VSTENV_RT_WINE=<build root> VSTENV_RT_SERVER=<wineserver>`).
-The build script also checks that the rebuilt server lists the same requests, in
-the same order, as the pinned build's own, and the app puts the stock server back
-if the rebuilt one does not start.
+**Threads left alone.** A thread that is already realtime and that the server did
+not make so stays as it is. WineASIO's callback is one: it runs in
+pipewire-jack's data loop. So does a thread that someone else changed after the
+server did; the server checks the policy and priority it gave a thread before
+changing it again.
 
-Measured (WineASIO on PipeWire, quantum 64, private null sinks, 30 s each; ERR is
-PipeWire's xrun count for Cubase's node, clicks and zero runs from the capture):
+**Guard.** With realtime throttling off (`sched_rt_runtime_us` -1 or equal to the
+period), a spinning `SCHED_FIFO` thread keeps its CPU, and spinners on every CPU
+would starve the server itself. The server therefore starts a guard thread on
+`SCHED_FIFO` above every thread it makes realtime (81, or the server's
+`RLIMIT_RTPRIO`). Without rights for the guard, no thread is made realtime.
+Every 250 ms the guard reads each thread's CPU time (`schedstat`). A thread that
+used more than 80% of the time since the last look (at least 200 ms) returns to
+`SCHED_OTHER` for a second. The guard works from a table of unix ids that the
+main loop fills under a priority-inheriting lock, and never touches the server's
+objects. A thread that sleeps between periods is never held back.
 
-| Cubase | server | sine: ERR, clicks, zero runs | HALion pad: ERR, clicks |
+**Fallback.** With `RLIMIT_RTPRIO` 0, or when the kernel refuses, the nice
+mapping applies as before. Wine-Staging carried an opt-in version
+(`server-Realtime_Priority`, `STAGING_RT_PRIORITY_BASE`) until February 2025;
+this one needs no variable.
+
+**Build.** Only `bin/wineserver` is rebuilt, from the second configure (it keeps
+inotify, as the pinned build has it). The build script checks that the server
+lists the same requests, in the same order, as the pinned build's. The app puts
+the stock server back if the rebuilt one does not start, and does not try the
+same server again until a release carries a different one.
+
+**ntsync.** The server waits on kernel objects through `/dev/ntsync`. Wine's
+configure drops it without a message when `linux/ntsync.h` is missing; Ubuntu
+24.04's 6.8 headers lack it. Without ntsync every wait is a round trip through
+the server, and the audio threads then wait on it. `patches/wine/include/linux/ntsync.h`
+is vendored and passed to the second configure. The build requires
+`HAVE_LINUX_NTSYNC_H` and fails if the finished server has no `/dev/ntsync`
+string.
+
+### Tests
+
+`tests/test_wine_rt.py` runs on a real Wine (`VSTENV_RT_WINE=<build root>
+VSTENV_RT_SERVER=<wineserver>`). With a test program calling `SetThreadPriority`:
+
+- stock: time-critical runs `TS` nice -11; patched: `FF` 70, then `TS` nice 0
+  again; in the realtime class `FF` 75 to 80
+- a thread set to `FF` 83 from outside stays `FF` 83
+- a time-critical spinner alternates 0.25 s at `FF` 70 with 1 s at `TS`; a thread
+  that works 1 ms in 3 stays `FF` 70, also with two spinners and the server
+  pinned to the same two CPUs
+- `RLIMIT_RTPRIO` 50 with a server of 98 gives `FF` 50; soft 0 with hard 98 gives
+  `FF` 70; `prlimit --rtprio=0` leaves `TS` nice -11
+
+### Measurements
+
+WineASIO on PipeWire, quantum 64, private null sinks, 30 s each. ERR is
+PipeWire's xrun count for Cubase's node.
+
+Cubase 15 and 16, stock server and an earlier build of the patch:
+
+| Cubase | Server | Sine: ERR, clicks | HALion pad: ERR, clicks |
 |---|---|---|---|
-| 16 | stock | +6, 7, 2 | +13, 13 |
-| 16 | patched | +4, 4, 0 / +0, 1, 1 | +0, 0 / +1, 1 |
-| 15 | stock | +4, 4, 0 | +8, 4 |
-| 15 | patched | +1, 1, 0 | +0, 1 |
+| 16 | stock | +6, 7 | +13, 13 |
+| 16 | patched | +4, 4 / +0, 1 | +0, 0 / +1, 1 |
+| 15 | stock | +4, 4 | +8, 4 |
+| 15 | patched | +1, 1 | +0, 1 |
 
-At 128 and 256 both stay clean (ERR 0). What is left at 64 is not Wine's: a
-minimal ASIO host with an empty callback (about 1 µs) and a native JACK client
-on the same graph drop the same (ERR 2 to 6 a minute each, wake-ups up to about
-3 ms late), with deep C-states off too, and the native client drops just the same
-when the Scarlett 2i2's own clock drives the graph instead of the null sink.
+With the final server, Cubase 15 and 16 are clean at 64 samples: 0 dropouts in 4
+runs each, against 15 to 132 per 30 s stock.
+
+Cubase 14 at 64 samples, one run per row at load 3.6 to 5.4:
+
+| Row | Without ntsync | With ntsync |
+|---|---|---|
+| sine | 3 clicks, ERR +6 | 0 clicks, ERR 0 |
+| HALion pad | 3 clicks, ERR +4 | 0 clicks, ERR 0 |
+| Vital | 0 clicks, ERR +40 | 0 clicks, ERR 0 |
+| pad, project window hidden | 2 clicks, ERR +2 | 0 clicks, ERR 0 |
+
+Without ntsync the dropouts grew with load (about 200 per 30 s at load 18). With
+ntsync, 128 samples is clean as well, and the audio threads wait in
+`ntsync_schedule` instead of `anon_pipe_read`. A native JACK client on the same
+graph also drops 2 to 8 periods a minute at 64 samples, so part of any
+remaining dropout is the host's and PipeWire's scheduling.

@@ -107,6 +107,28 @@ class WineFixesTest(unittest.TestCase):
             self.assertNotIn("bin/wineserver", got)
             self.assertEqual((b.root / "bin/wineserver").read_bytes(), b"stock bin/wineserver")
             self.assertIn("dcomp.dll", got)
+    def test_a_rejected_wineserver_is_not_missing_and_not_checked_again(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d); b = _fake_build(tmp)
+            def release(tag, server):
+                (tmp / tag).mkdir(); return mock.patch.dict("os.environ", {"VSTENV_WINE_FIXES": str(_tarball(tmp / tag, server=server))})
+            bad = b"#!/bin/sh\nexit 127\n"
+            p1 = release("v0.2.0", bad)
+            with p1: winefixes.install(b)
+            st = winefixes.status(b); self.assertEqual(st["missing"], []); self.assertTrue(st["installed"])
+            def forget():                                           # a local tarball always has the tag "local": make the marker look older
+                m = winefixes.marker(b); m["release"] = "older"; (b.root / winefixes.MARKER_NAME).write_text(json.dumps(m))
+            forget()
+            with p1, mock.patch.object(winefixes, "_runs") as runs: winefixes.install(b)
+            runs.assert_not_called()                                 # same tarball: nothing re-checked
+            p3 = release("v0.2.1", bad); forget()
+            with p3, mock.patch.object(winefixes, "_runs") as runs: winefixes.install(b)
+            runs.assert_not_called()                                 # another tarball with the same server: not re-checked
+            self.assertEqual((b.root / "bin/wineserver").read_bytes(), b"stock bin/wineserver")
+            p5 = release("v0.2.2", b"#!/bin/sh\necho Wine 11.17\n"); forget()
+            with p5: got = winefixes.install(b)
+            self.assertIn("bin/wineserver", got)                     # a changed server is tried again
+            self.assertEqual(winefixes.marker(b)["rejected"], {})
     def test_install_refuses_a_tarball_for_another_wine(self):
         with tempfile.TemporaryDirectory() as d:
             tmp = Path(d); b = _fake_build(tmp); tgz = _tarball(tmp, version="10.0")
@@ -142,7 +164,6 @@ class WineFixesTest(unittest.TestCase):
                 (tmp / tag).mkdir(); tgz = _tarball(tmp / tag, payload=payload)
                 pin = {"tag": tag, "url": f"http://x/{tag}/wine-fixes-11.17.tar.gz", "sha256": "a" * 64}
                 return mock.patch.object(winefixes, "WINE_FIXES", pin), mock.patch.object(winefixes, "fetch", return_value=tgz)
-            with mock.patch.dict("os.environ", {"VSTENV_WINE_FIXES": ""}):
                 p1, p2 = release("v0.2.0", b"first")
                 with p1, p2 as fetch_mock: winefixes.install(b)
                 self.assertEqual(fetch_mock.call_args.kwargs["sha256"], "a" * 64)
