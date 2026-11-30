@@ -372,8 +372,8 @@ class AudioHelpersTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(recipes, "FETCHED", Path(tmp) / "none.json"):
             p = FakePrefix(tmp)
             for exe in ("Cubase14.exe", "SINE Player.exe", "Native Access.exe"): self.assertNotIn("WINE_RT_THREADS", recipes.program_env(p, exe), exe)
-    def test_a_shared_recipe_turns_it_on_and_the_users_choice_wins(self):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(recipes, "FETCHED", _table(tmp, {"programs": {"Daw.exe": {"audio_helpers": "on"}}})):
+    def test_a_shipped_recipe_turns_it_on_and_the_users_choice_wins(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(recipes, "SHIPPED", _table(tmp, {"programs": {"Daw.exe": {"audio_helpers": "on"}}})):
             p = FakePrefix(tmp)
             self.assertEqual(recipes.program_env(p, "Daw.exe"), {"WINE_RT_THREADS": "1"}); self.assertEqual(recipes.program_env(p, "Other.exe"), {})
             recipes.set_choice(p, "programs", "Daw.exe", audio_helpers="off"); self.assertEqual(recipes.program_env(p, "Daw.exe"), {})
@@ -388,8 +388,8 @@ class ResetInheritedRtTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(recipes, "FETCHED", Path(tmp) / "none.json"):
             p = FakePrefix(tmp)
             for exe in ("Cubase14.exe", "SINE Player.exe", "Native Access.exe"): self.assertNotIn("WINE_RESET_INHERITED_RT", recipes.program_env(p, exe), exe)
-    def test_a_shared_recipe_turns_it_on_and_the_users_choice_wins(self):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(recipes, "FETCHED", _table(tmp, {"programs": {"Daw.exe": {"reset_inherited_rt": "on"}}})):
+    def test_a_shipped_recipe_turns_it_on_and_the_users_choice_wins(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(recipes, "SHIPPED", _table(tmp, {"programs": {"Daw.exe": {"reset_inherited_rt": "on"}}})):
             p = FakePrefix(tmp)
             self.assertEqual(recipes.program_env(p, "Daw.exe"), {"WINE_RESET_INHERITED_RT": "1"}); self.assertEqual(recipes.program_env(p, "Other.exe"), {})
             recipes.set_choice(p, "programs", "Daw.exe", reset_inherited_rt="off"); self.assertEqual(recipes.program_env(p, "Daw.exe"), {})
