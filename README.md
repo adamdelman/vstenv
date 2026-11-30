@@ -455,31 +455,127 @@ Both builds ran on public GitHub Actions on the fork, from the commits on this b
 - Run B, [v0.1.171-cubase.3](https://github.com/adamdelman/vstenv/actions?query=branch%3Av0.1.171-cubase.3),
   built the Flatpak you install. That Flatpak downloads run A's DLLs by their sha256, given below.
 
-Downloads the app makes, checked by sha256. A file that doesn't match is refused:
+The permissions the Flatpak asks for, and everything the app downloads with the sha256 it must match, are listed below.
 
-| What | URL | sha256 |
+## What the Flatpak can access, and what it downloads
+
+### Windows programs run with your full rights
+
+The Flatpak is a way to install and update the app. It is not a sandbox
+for the Windows programs. Two permissions together remove the sandbox:
+
+- `--talk-name=org.freedesktop.Flatpak` lets the app start programs on your
+  computer outside the Flatpak (`flatpak-spawn --host`, `vstenv/host.py`).
+  Wine and the Windows programs it runs are started that way.
+- `--filesystem=host` lets the app see and change every file you can.
+
+So a Windows program started by this app can read and write everything your
+user account can, and can start other programs as you. The same is true of
+Wine from your distribution. Flathub's own rules treat these permissions as
+"no sandbox at all".
+
+Why both are needed: a DAW on your computer loads Windows plugins through
+yabridge, and yabridge and this app must talk to one and the same
+wineserver (Wine's background process for a prefix). A wineserver
+identifies its clients by process id, and a Flatpak has its own process id
+namespace, so Wine has to run in the host's.
+
+### Every permission in `flatpak/io.github.dguedry.vstenv.yml`
+
+| Permission | Why, and the code that needs it |
+|---|---|
+| `--share=network` | Vendor store apps and the downloads in the table below. |
+| `--share=ipc`, `--socket=x11`, `--device=dri` | Wine draws through X11 (XWayland on Wayland) with OpenGL and Vulkan. |
+| `--socket=pulseaudio` | Sound from standalone Windows programs. |
+| `--allow=devel` | Wine needs ptrace for exception handling. |
+| `--allow=multiarch` | 32-bit Windows installers: Wine's WoW64 needs the `modify_ldt` system call that Flatpak otherwise blocks. |
+| `--talk-name=org.freedesktop.Flatpak` | Runs Wine on the host (`vstenv/host.py`), as explained above. |
+| `--filesystem=host` | The shared wineserver opens files for every Windows program, so this app has to see every path a plugin can reach: Documents, Music, sample libraries wherever you keep them. |
+| `--filesystem=/tmp` | The wineserver's socket is `/tmp/.wine-<uid>` on the host. Sandbox and host must use the same file to share one wineserver. |
+| `--filesystem=~/.vst`, `~/.vst3`, `~/.clap`, `~/.local/share/yabridge`, `~/.local/bin`, `~/.config/yabridgectl` (all `:create`) | Where DAWs on the host look for bridged plugins, and where yabridge and `yabridgectl` keep their files. |
+| `--env=WINEDLLOVERRIDES=winemenubuilder.exe=d;mscoree=d;mshtml=d` | An environment setting, not an access right. |
+
+The manifest's comments give the same reasons in more detail. The Flathub
+lint job in CI is advisory only (`lint-exceptions.json`).
+
+### What it downloads
+
+Wine is not in the Flatpak; the app downloads it on first start. A file
+whose sha256 differs from the pin is refused (`vstenv/download.py`, `fetch`).
+
+| What | Source and version | sha256 pin |
 |---|---|---|
-| Wine 11.17 (`vstenv/wine.py`) | https://github.com/Kron4ek/Wine-Builds/releases/download/11.17/wine-11.17-staging-amd64-wow64.tar.xz | `278d80f3073f1a81386baafb41b83638d89eedaffb640f31599855145ed4fd7b` |
-| Wine fixes (`vstenv/winefixes.py`) | https://github.com/adamdelman/vstenv/releases/download/v0.1.173-cubase.1/wine-fixes-11.17.tar.gz | `b585811681db7ed043f79d3a11c03887520eccd3af088ac451360881aa12a670` |
+| Wine 11.17 staging (`vstenv/wine.py`, `WINE_BUILD`) | [Kron4ek/Wine-Builds, release 11.17](https://github.com/Kron4ek/Wine-Builds/releases/download/11.17/wine-11.17-staging-amd64-wow64.tar.xz). No lookup of a "latest" release. The copy attached to our release v0.1.173-cubase.2 has the identical sha256. | `278d80f3073f1a81386baafb41b83638d89eedaffb640f31599855145ed4fd7b` |
+| Wine fixes: patched DLLs and WineASIO (`vstenv/winefixes.py`, `WINE_FIXES`) | [adamdelman/vstenv, release v0.1.173-cubase.1](https://github.com/adamdelman/vstenv/releases/download/v0.1.173-cubase.1/wine-fixes-11.17.tar.gz). Each file inside is also checked against the archive's `manifest.json`. | `b585811681db7ed043f79d3a11c03887520eccd3af088ac451360881aa12a670` |
+| yabridge (`vstenv/yabridge.py`, `YABRIDGE`) | [adamdelman/vstenv, release v0.1.173-cubase.2](https://github.com/adamdelman/vstenv/releases/download/v0.1.173-cubase.2/yabridge-7529c2d-wine-11.17.tar.gz), built by CI against the Wine above. No lookup of a "latest" release and no fallback to another source. | `af1b38a9d72d8aa825728525dba0eeb7da33b4756938fd6c000f8a39890bec62` |
+| Wine Mono 11.3.0 (`vstenv/mono.py`) | [dl.winehq.org](https://dl.winehq.org/wine/wine-mono/11.3.0/wine-mono-11.3.0-x86.msi). The version is the one this Wine asks for; a version without a pin is refused. | `df2dfc1665c2511882e7cabd56eafd0c0a3d94e5a7e86f969277f6c189d418d3` |
+| DXVK 3.1 (`vstenv/dxvk.py`) | [doitsujin/dxvk, v3.1](https://github.com/doitsujin/dxvk/releases/download/v3.1/dxvk-3.1.tar.gz) | `30f9cc326874be344285582275446968cfa4c069db31ce56df312d6644179154` |
+| VC++ 2019 redistributable, for `ucrtbase.dll` (`vstenv/runtime.py`) | Microsoft, `download.visualstudio.microsoft.com` | `52b196bbe9016488c735e7b41805b651261ffa5d7aa86eb6a1d0095be83687b2` |
+| 7-Zip 26.03 (`vstenv/tools.py`), only if the computer has no new enough 7-Zip | [ip7z/7zip, 26.03](https://github.com/ip7z/7zip/releases/download/26.03/7z2603-linux-x64.tar.xz) | `dc99eff5008f1ab79bd7084c68513701547a808a89502bf4133683535ab3c695` |
+| Selawik font (`vstenv/fontalias.py`) | [microsoft/Selawik, 1.01](https://github.com/microsoft/Selawik/releases/download/1.01/Selawik_Release.zip) | `3f62c51e05e3b5a1e6241cf92a371f0be2ea1183aa87b30718bbd40832a8d423` |
+| WebView2 runtime (`vstenv/webview2.py`), only for programs that need it | Microsoft's installer on `msedge.sf.dl.delivery.mp.microsoft.com` | `91d82975e73cf4c0b1315679282c9f67e6cdbfeefc0ac6eaf2e68e5be71e982e` |
+| VC++ 2022 redistributable (`vstenv/runtime.py`, `VC2022_URL`) | Microsoft, `aka.ms/vs/17/release/vc_redist.x64.exe` (always the current one) | **not pinned** |
+| DejaVu and Liberation fonts (`vstenv/runtime.py`, `FONT_FALLBACK`), only if the computer lacks them | GitHub releases of the font projects (DejaVu 2.37, Liberation 2.1.5) | **not pinned** |
+| `recipes.json` (`vstenv/recipes.py`, `TABLE_URL`) | `raw.githubusercontent.com/dguedry/vstenv/main`, fetched at setup and by `vstenv recipe update` | **not pinned** (follows `main`) |
 
-Each DLL in the Wine-fixes archive is also checked against the archive's `manifest.json`.
-yabridge is not pinned. The app takes it from the latest
-[dguedry/vstenv](https://github.com/dguedry/vstenv/releases) release, which is built against the same Wine.
+`recipes.json` can only choose from fixed menus: for a program or plugin
+which Direct3D it gets (DXVK, Wine's own, none), a few on/off switches
+(keep the window manager away, software rendering for an embedded browser,
+Wine's menu colours, hide Wine from a plugin, drop-target workaround), and
+for an installer file one of the fixed ways to run it (unattended,
+Windows version, Direct3D, disable one DLL from a fixed list, run as a
+program). It cannot hold commands, paths or URLs. If it cannot be fetched,
+the copy shipped with the app is used.
 
-What the Flatpak can reach outside its sandbox, and why (from `flatpak/io.github.dguedry.vstenv.yml`):
+Steinberg's own files are not downloaded by this app. Steinberg's Download
+Assistant, running in the Wine prefix, downloads them from Steinberg.
 
-- `--talk-name=org.freedesktop.Flatpak`: runs Wine on the host (`flatpak-spawn --host`).
-  Your DAW's plugins and this app then share one wineserver. Without that, plugins hang and vendor apps crash.
-- `--filesystem=host`: the shared wineserver opens files for every Windows program,
-  so the app must see what they see: Documents, Music, and sample libraries wherever you keep them.
-- `--filesystem=/tmp`: the wineserver's socket is in `/tmp/.wine-<uid>`. The sandbox and the host must use the same one.
-- `~/.vst`, `~/.vst3`, `~/.clap`, `~/.local/share/yabridge`, `~/.local/bin`, `~/.config/yabridgectl`:
-  where your DAW looks for bridged plugins and yabridge.
-- `--share=network`: vendor stores and downloads, and GitHub for Wine and yabridge.
-- `--socket=x11`, `--device=dri`: Wine draws through X11 (XWayland on Wayland).
-- `--socket=pulseaudio`: sound from standalone Windows programs.
-- `--allow=devel`: Wine needs ptrace for exception handling.
-- `--allow=multiarch`: runs 32-bit Windows installers.
+### What the app changes in Steinberg's Download Assistant
+
+- One edit to a Steinberg file: it adds the line `-Dprism.lcdtext=false` to
+  `[JVMOptions]` in the Download Assistant's own launcher file,
+  `app/Steinberg Download Assistant.cfg`. Without it JavaFX draws jagged
+  text under Wine. The Download Assistant replaces that file when it updates
+  itself, so the line is added again before every launch
+  (`vstenv/vendors/steinberg/__init__.py`, `fix_cfg`).
+- In Wine's registry, for the Download Assistant's exe only: the DLL
+  overrides `d3d9`, `d3d10core`, `d3d11` and `dxgi` set to `builtin`.
+- It installs Wine Mono into the prefix, because Steinberg's Install
+  Assistant is a .NET program.
+- No other Download Assistant setting is written.
+
+### The MSI fallback for packages the Install Assistant refused
+
+The Install Assistant checks the signature of a package's `preinstall.ps1`
+with Windows' WinVerifyTrust. Wine cannot verify PowerShell signatures, so
+every package with such a script fails with `preinstall.ps1: not trusted`
+(error 231). `vstenv/installers/steinberg.py` finishes those packages:
+
+- It runs only for packages the Install Assistant already failed: it finds
+  `Steinberg_<name>_Installer.json` files with `"success": false` in the
+  prefix's Temp folder. Packages that installed normally are not touched.
+- It runs after the Download Assistant exits, or when you run
+  `vstenv finish-installs` or press "Finish interrupted installs" in the
+  window. It can also install a Steinberg package zip you hand to the app.
+- It unpacks the package, reads `setup.xml` and runs Steinberg's own MSI
+  files with `msiexec /i <msi> /qn`. It does not run `preinstall.ps1`. The
+  code's comment says the scripts seen so far only stop running Steinberg
+  processes; the app does not check that for each package.
+- It skips an MSI when the same or a newer version is installed, and it
+  never edits an MSI or a Steinberg file already installed. The one file it
+  writes is the package's status JSON, set to `"success": true` after all
+  its MSIs installed.
+
+### Licensing
+
+This repository contains no Steinberg program or file, and nothing that
+checks, replaces or bypasses a Steinberg license. Steinberg's software is
+downloaded and installed by Steinberg's own programs, with the one launcher
+setting and the status file described above. You activate through
+Steinberg's own programs (Activation Manager, Licensing) with your own
+license. The patched `advapi32.dll` in the Wine fixes is a change to
+Wine: it keeps credential attributes, which Steinberg's License Engine uses
+to keep your sign-in.
 
 ## License
 
