@@ -1,9 +1,9 @@
 # VST Environment for Linux
 
-> **Cubase test build (v0.1.173-cubase.2).** This branch is a test build of the
+> **Cubase test build (v0.1.173-cubase.4).** This branch is a test build of the
 > Cubase 14–16 fixes, not an official vstenv release. To try it, download
 > `vstenv.flatpak` from the
-> [v0.1.173-cubase.2 release](https://github.com/adamdelman/vstenv/releases/tag/v0.1.173-cubase.2)
+> [v0.1.173-cubase.4 release](https://github.com/adamdelman/vstenv/releases/tag/v0.1.173-cubase.4)
 > and install it:
 >
 > ```sh
@@ -506,8 +506,8 @@ whose sha256 differs from the pin is refused (`vstenv/download.py`, `fetch`).
 | What | Source and version | sha256 pin |
 |---|---|---|
 | Wine 11.17 staging (`vstenv/wine.py`, `WINE_BUILD`) | [Kron4ek/Wine-Builds, release 11.17](https://github.com/Kron4ek/Wine-Builds/releases/download/11.17/wine-11.17-staging-amd64-wow64.tar.xz). No lookup of a "latest" release. The copy attached to our release v0.1.173-cubase.2 has the identical sha256. | `278d80f3073f1a81386baafb41b83638d89eedaffb640f31599855145ed4fd7b` |
-| Wine fixes: patched DLLs and WineASIO (`vstenv/winefixes.py`, `WINE_FIXES`) | [adamdelman/vstenv, release v0.1.173-cubase.1](https://github.com/adamdelman/vstenv/releases/download/v0.1.173-cubase.1/wine-fixes-11.17.tar.gz). Each file inside is also checked against the archive's `manifest.json`. | `b585811681db7ed043f79d3a11c03887520eccd3af088ac451360881aa12a670` |
-| yabridge (`vstenv/yabridge.py`, `YABRIDGE`) | [adamdelman/vstenv, release v0.1.173-cubase.2](https://github.com/adamdelman/vstenv/releases/download/v0.1.173-cubase.2/yabridge-7529c2d-wine-11.17.tar.gz), built by CI against the Wine above. No lookup of a "latest" release and no fallback to another source. | `af1b38a9d72d8aa825728525dba0eeb7da33b4756938fd6c000f8a39890bec62` |
+| Wine fixes: patched DLLs and WineASIO (`vstenv/winefixes.py`, `WINE_FIXES`) | [adamdelman/vstenv, release v0.1.173-cubase.3](https://github.com/adamdelman/vstenv/releases/download/v0.1.173-cubase.3/wine-fixes-11.17.tar.gz). Each file inside is also checked against the archive's `manifest.json`. | `dcb271990b2a35757a751be487661fea9301c8818cb8d6a5355cd33329cf2629` |
+| yabridge (`vstenv/yabridge.py`, `YABRIDGE`) | [adamdelman/vstenv, release v0.1.173-cubase.3](https://github.com/adamdelman/vstenv/releases/download/v0.1.173-cubase.3/yabridge-7529c2d-wine-11.17.tar.gz), built by CI against the Wine above. No lookup of a "latest" release and no fallback to another source. | `7ac06ca5920b2ca88d24b25da350ca409e8f4baf1e4c59f5729b246bdc6cc87b` |
 | Wine Mono 11.3.0 (`vstenv/mono.py`) | [dl.winehq.org](https://dl.winehq.org/wine/wine-mono/11.3.0/wine-mono-11.3.0-x86.msi). The version is the one this Wine asks for; a version without a pin is refused. | `df2dfc1665c2511882e7cabd56eafd0c0a3d94e5a7e86f969277f6c189d418d3` |
 | DXVK 3.1 (`vstenv/dxvk.py`) | [doitsujin/dxvk, v3.1](https://github.com/doitsujin/dxvk/releases/download/v3.1/dxvk-3.1.tar.gz) | `30f9cc326874be344285582275446968cfa4c069db31ce56df312d6644179154` |
 | VC++ 2019 redistributable, for `ucrtbase.dll` (`vstenv/runtime.py`) | Microsoft, `download.visualstudio.microsoft.com` | `52b196bbe9016488c735e7b41805b651261ffa5d7aa86eb6a1d0095be83687b2` |

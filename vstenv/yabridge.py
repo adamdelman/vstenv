@@ -53,9 +53,9 @@ RELEASE_REPO = "adamdelman/vstenv"   # Cubase test build: the yabridge build com
 # The exact tarball this build installs, pinned like winefixes.WINE_FIXES: a
 # different file is refused by its sha256 before anything is unpacked. It was
 # built against the pinned Wine (WINE_BUILD) by the release's CI run.
-YABRIDGE = {"tag": "v0.1.173-cubase.2",
-            "url": f"https://github.com/{RELEASE_REPO}/releases/download/v0.1.173-cubase.2/yabridge-7529c2d-wine-11.17.tar.gz",
-            "sha256": "af1b38a9d72d8aa825728525dba0eeb7da33b4756938fd6c000f8a39890bec62"}
+YABRIDGE = {"tag": "v0.1.173-cubase.3",
+            "url": f"https://github.com/{RELEASE_REPO}/releases/download/v0.1.173-cubase.3/yabridge-7529c2d-wine-11.17.tar.gz",
+            "sha256": "7ac06ca5920b2ca88d24b25da350ca409e8f4baf1e4c59f5729b246bdc6cc87b"}
 MARKER = YAB_DIR / "vstenv-build.json"
 LEGACY_MARKER_NAME = "nilinux-build.json"     # the same tarball, installed by nilinux
 WINE_NEEDS_MASTER = (9, 22)
