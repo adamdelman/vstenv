@@ -935,9 +935,9 @@ class Window(Adw.ApplicationWindow):
 
         Takes a path as str or Path; the flows below want a Path."""
         path = Path(path)
-        kind, v = vendors.classify_installer(path)
-        if kind != "product" and plugfiles.handles(path):   # a vendor's product package is its vendor's
+        if plugfiles.handles(path):
             self.install_plugin_files(path); return
+        kind, v = vendors.classify_installer(path)
         if kind == "manager":
             self.toast(f"Recognized the {v.manager_name} installer — installing it with {v.name}'s fixes")
             self.install_manager(v, path)
@@ -1104,7 +1104,7 @@ class Window(Adw.ApplicationWindow):
                    lambda: self.run_bg("Registering the sign-in handlers", lambda rep: __import__(f"{APP_NAME}.urlschemes", fromlist=["x"]).register_all(self.prefix, rep))))
         page.add(g)
         g = Adw.PreferencesGroup(title="Reporting a problem", description="If a check above cannot be fixed, send this with your report.")
-        g.add(_row("Save a diagnostic report", "Writes a file to your home folder: this app's state and logs, with serials, licence tokens and your home path removed. Crash dumps are not included.", "document-save-symbolic", self.save_report))
+        g.add(_row("Save a diagnostic report", "Writes a file to your home folder: this app's state and logs, with serials, licence tokens and your home path removed.", "document-save-symbolic", self.save_report))
         page.add(g); return page
     def sync_asio(self):
         """Show the driver's real state on the switch, without the switch acting on it."""
@@ -1156,7 +1156,7 @@ class Window(Adw.ApplicationWindow):
             if not realtime.should_offer(): return
             def ask():
                 d = Adw.AlertDialog(heading="Let audio run in real time?",
-                                    body="Your user cannot give audio real-time priority, so at small ASIO buffer sizes the sound "
+                                    body="Your user cannot give audio full real-time priority, so at small ASIO buffer sizes the sound "
                                          "can click or drop out when the computer is busy.\n\nTurning it on asks for your password "
                                          "once. Log out and back in afterwards so it applies.")
                 d.add_response("never", "Don't ask again"); d.add_response("later", "Not now"); d.add_response("enable", "Turn it on")
@@ -1174,9 +1174,11 @@ class Window(Adw.ApplicationWindow):
         self._ntsync_checked = True
         from . import ntsync
         def work():
-            if not ntsync.should_offer():
-                if then is not None: ui(then)
-                return
+            asks = False
+            try: asks = ntsync.should_offer()
+            finally:                         # a failed check still lets the next offer open
+                if not asks and then is not None: ui(then)
+            if not asks: return
             def ask():
                 d = Adw.AlertDialog(heading="Make plugins run faster?",
                                     body="Your kernel has a driver (ntsync) that lets Wine handle plugin threads without a detour, "

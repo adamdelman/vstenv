@@ -103,8 +103,9 @@ class FirstLaunchOffersTest(unittest.TestCase):
             def start(self): self.t()
         with mock.patch.object(gui, "ui", side_effect=lambda fn, *a: fn(*a)), mock.patch.object(gui.threading, "Thread", Sync), \
              mock.patch.object(gui.Adw, "AlertDialog", side_effect=lambda **kw: dialogs.append(mock.Mock()) or dialogs[-1]), \
-             mock.patch("vstenv.ntsync.should_offer", return_value=ntsync_asks):
-            gui.Window.offer_ntsync(win, then=then)
+             mock.patch("vstenv.ntsync.should_offer", **({"side_effect": ntsync_asks} if isinstance(ntsync_asks, Exception) else {"return_value": ntsync_asks})):
+            try: gui.Window.offer_ntsync(win, then=then)
+            except OSError: pass             # the thread's exception; it would only be logged
         return then, dialogs, win
 
     def test_realtime_after_the_ntsync_dialog_closes(self):
@@ -116,6 +117,10 @@ class FirstLaunchOffersTest(unittest.TestCase):
 
     def test_realtime_at_once_when_ntsync_is_not_offered(self):
         then, dialogs, _ = self.offer(False)
+        then.assert_called_once(); self.assertEqual(dialogs, [])
+
+    def test_realtime_even_when_the_ntsync_check_fails(self):
+        then, dialogs, _ = self.offer(OSError("no /dev"))
         then.assert_called_once(); self.assertEqual(dialogs, [])
 
     def test_fix_names_the_app(self):
