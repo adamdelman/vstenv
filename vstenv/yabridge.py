@@ -9,7 +9,7 @@ Vendor modules add their own plugin directories (Vendor.plugin_dirs).
 import json, os, re, shutil, subprocess, tarfile
 from pathlib import Path
 from . import paths
-from .download import fetch, text
+from .download import fetch
 from .progress import null_reporter
 from .wine import Prefix
 
@@ -47,9 +47,15 @@ def installed() -> str | None:
 # in Wine 9.22: with newer Wine, mouse clicks in bridged plugin GUIs land in the
 # wrong place, in every DAW. The fix lives in yabridge's master branch, so CI
 # builds master against its pinned Wine (scripts/build-yabridge.sh, published with
-# each release) and installs that instead of the upstream release. nilinux's
-# releases carry the same build for the same pinned Wine, so they are a fallback.
-RELEASE_REPOS = ("dguedry/vstenv", "dguedry/nilinux")
+# each release) and installs that instead of the upstream release. The one
+# build the app installs is pinned below (YABRIDGE).
+RELEASE_REPO = "adamdelman/vstenv"   # Cubase test build: the yabridge build comes from this fork's release
+# The exact tarball this build installs, pinned like winefixes.WINE_FIXES: a
+# different file is refused by its sha256 before anything is unpacked. It was
+# built against the pinned Wine (WINE_BUILD) by the release's CI run.
+YABRIDGE = {"tag": "v0.1.173-cubase.2",
+            "url": f"https://github.com/{RELEASE_REPO}/releases/download/v0.1.173-cubase.2/yabridge-7529c2d-wine-11.17.tar.gz",
+            "sha256": "af1b38a9d72d8aa825728525dba0eeb7da33b4756938fd6c000f8a39890bec62"}
 MARKER = YAB_DIR / "vstenv-build.json"
 LEGACY_MARKER_NAME = "nilinux-build.json"     # the same tarball, installed by nilinux
 WINE_NEEDS_MASTER = (9, 22)
@@ -92,14 +98,6 @@ def _vtuple(v: str) -> tuple[int, ...]:
 def needs_master(wine_version: str) -> bool:
     return bool(wine_version) and _vtuple(wine_version) >= WINE_NEEDS_MASTER
 
-def pick_asset(assets: list[dict], wine_version: str) -> dict | None:
-    """The nilinux-built yabridge tarball for exactly this Wine version, from a
-    GitHub release's asset list ([{'name', 'browser_download_url'}, ...])."""
-    pat = re.compile(rf"^yabridge-[0-9a-f]+-wine-{re.escape(wine_version)}\.tar\.gz$")
-    for a in assets:
-        if pat.match(a.get("name", "")): return a
-    return None
-
 def compatibility() -> tuple[bool, str]:
     """(ok, detail) for the installed yabridge against the pinned Wine."""
     if not YCTL.exists(): return False, "not installed"
@@ -112,23 +110,19 @@ def compatibility() -> tuple[bool, str]:
                    "bridged plugin GUIs land in the wrong place, in every DAW")
 
 def _find_build_tarball(wine_version: str, r, fresh=False) -> tuple[Path | None, str]:
-    """A CI-built yabridge for this Wine: VSTENV_YABRIDGE_TARBALL, else the asset
-    attached to the latest release of RELEASE_REPOS. Returns (local path, label).
-    fresh: download again even if a tarball of that name is cached (a newer build
-    can keep the name: same yabridge commit, same Wine)."""
+    """The pinned CI-built yabridge (YABRIDGE), or VSTENV_YABRIDGE_TARBALL for
+    testing. Returns (local path, label); no path if the download failed.
+    fresh: download again even if a tarball of that name is cached."""
     override = os.environ.get("VSTENV_YABRIDGE_TARBALL")
     if override:
         f = Path(override).expanduser()
         if f.is_file(): return f, f"{f.name} (VSTENV_YABRIDGE_TARBALL)"
         r.log(f"VSTENV_YABRIDGE_TARBALL={override} does not exist; ignoring")
-    for repo in RELEASE_REPOS:
-        try:
-            rel = json.loads(text(f"https://api.github.com/repos/{repo}/releases/latest"))
-        except Exception as e:
-            r.log(f"could not read {repo} releases: {str(e)[:80]}"); continue
-        a = pick_asset(rel.get("assets", []), wine_version)
-        if a: return fetch(a["browser_download_url"], paths.DOWNLOADS / a["name"], reporter=r, label="yabridge", force=fresh), f"{a['name']} ({repo} release {rel.get('tag_name', '')})"
-    return None, ""
+    name = YABRIDGE["url"].rsplit("/", 1)[1]
+    try: tgz = fetch(YABRIDGE["url"], paths.DOWNLOADS / name, sha256=YABRIDGE["sha256"], reporter=r, label="yabridge", force=fresh)
+    except Exception as e:
+        r.log(f"could not download {name}: {str(e)[:100]}"); return None, ""
+    return tgz, f"{name} ({RELEASE_REPO} release {YABRIDGE['tag']})"
 
 def _install_tarball(tgz: Path, r):
     """Put the tarball's yabridge/ contents into ~/.local/share/yabridge.
@@ -196,12 +190,8 @@ def _install(r, force) -> str:
         r.ok(label); return installed() or "present"
     if YCTL.exists():
         r.skip(f"keeping {installed()}; no CI build for wine {pinned} is published yet"); return installed() or "present"
-    rel = json.loads(text("https://api.github.com/repos/robbert-vdh/yabridge/releases/latest"))
-    url = next(a["browser_download_url"] for a in rel["assets"]
-               if re.fullmatch(r"yabridge-[0-9.]+\.tar\.gz", a["name"]))
-    tgz = fetch(url, paths.DOWNLOADS / Path(url).name, reporter=r, label="yabridge")
-    _install_tarball(tgz, r)
-    r.ok(rel["tag_name"] + (" -- NOTE: too old for this wine, see Health" if needs_master(pinned) else "")); return rel["tag_name"]
+    r.fail("could not download the pinned yabridge build")
+    raise RuntimeError("could not download the pinned yabridge build")
 
 def registry_vst_path(p: Prefix) -> Path | None:
     for hive in ("system.reg", "user.reg"):

@@ -16,13 +16,22 @@ class YabridgeInstallTest(unittest.TestCase):
         self.assertTrue(yabridge.needs_master("11.17"))
         self.assertFalse(yabridge.needs_master(""))
 
-    def test_pick_asset_exact_wine_version_only(self):
-        assets = [{"name": "vstenv.flatpak", "browser_download_url": "u0"},
-                  {"name": "yabridge-b580a9f-wine-11.16.tar.gz", "browser_download_url": "u1"},
-                  {"name": "yabridge-b580a9f-wine-11.17.tar.gz", "browser_download_url": "u2"}]
-        self.assertEqual(yabridge.pick_asset(assets, "11.17")["browser_download_url"], "u2")
-        self.assertIsNone(yabridge.pick_asset(assets, "11.18"))
-        self.assertIsNone(yabridge.pick_asset([], "11.17"))
+    def test_pin_has_a_sha256_and_a_versioned_url(self):
+        self.assertRegex(yabridge.YABRIDGE["sha256"], r"^[0-9a-f]{64}$")
+        self.assertIn(f"/download/{yabridge.YABRIDGE['tag']}/", yabridge.YABRIDGE["url"])
+
+    def test_pinned_tarball_is_fetched_with_its_sha256_and_a_wrong_file_is_refused(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("VSTENV_YABRIDGE_TARBALL", None)
+            src = Path(d) / "yabridge-x-wine-11.17.tar.gz"; src.write_bytes(b"not the pinned build")
+            pin = {**yabridge.YABRIDGE, "url": src.as_uri()}
+            with mock.patch.object(yabridge, "YABRIDGE", pin), mock.patch.object(yabridge.paths, "DOWNLOADS", Path(d) / "dl"):
+                self.assertEqual(yabridge._find_build_tarball("11.17", mock.Mock()), (None, ""))
+                self.assertFalse((Path(d) / "dl" / src.name).exists())
+                import hashlib
+                with mock.patch.object(yabridge, "YABRIDGE", {**pin, "sha256": hashlib.sha256(src.read_bytes()).hexdigest()}):
+                    tgz, label = yabridge._find_build_tarball("11.17", mock.Mock())
+                self.assertEqual(tgz.read_bytes(), src.read_bytes()); self.assertIn("release", label)
 
     def test_compatibility_with_marker(self):
         with tempfile.TemporaryDirectory() as d:

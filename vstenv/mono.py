@@ -21,6 +21,9 @@ from .wine import Prefix, WineBuild
 
 FALLBACK_VERSION = "11.3.0"
 URL = "https://dl.winehq.org/wine/wine-mono/{v}/wine-mono-{v}-x86.msi"
+# sha256 of each Wine Mono the app will install; a version without an entry is
+# refused (add the hash when a Wine bump asks for a newer Mono).
+SHA256 = {"11.3.0": "df2dfc1665c2511882e7cabd56eafd0c0a3d94e5a7e86f969277f6c189d418d3"}
 
 def required_version(build: WineBuild) -> str:
     """The Wine Mono version this Wine's mscoree asks for (an ASCII x.y.z string
@@ -45,7 +48,8 @@ def install(p: Prefix, reporter=None) -> bool:
     r.step("Installing Wine Mono (.NET runtime)")
     if installed(p): r.skip("already"); return False
     v = required_version(p.build)
-    msi = fetch(URL.format(v=v), paths.DOWNLOADS / f"wine-mono-{v}-x86.msi", reporter=r, label=f"Wine Mono {v}")
+    if v not in SHA256: r.fail(f"no sha256 pinned for Wine Mono {v}"); return False
+    msi = fetch(URL.format(v=v), paths.DOWNLOADS / f"wine-mono-{v}-x86.msi", sha256=SHA256[v], reporter=r, label=f"Wine Mono {v}")
     cp = p.run(["msiexec", "/i", str(msi), "/qn"], timeout=1800,
                env={"WINEDLLOVERRIDES": p.dll_overrides(mono=True)})
     if cp.returncode != 0 or not installed(p):
