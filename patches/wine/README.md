@@ -955,7 +955,7 @@ objects. A thread that sleeps between periods is never held back.
 **Fallback.** With `RLIMIT_RTPRIO` 0, or when the kernel refuses, the nice
 mapping applies as before. Wine-Staging carried an opt-in version
 (`server-Realtime_Priority`, `STAGING_RT_PRIORITY_BASE`) until February 2025;
-this one needs no variable.
+this one is opt-in per program with `WINE_RT_THREADS=1` (see above).
 
 **Build.** Only `bin/wineserver` is rebuilt, from the second configure (it keeps
 inotify, as the pinned build has it). The build script checks that the server

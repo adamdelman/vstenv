@@ -1,9 +1,9 @@
 # VST Environment for Linux
 
-> **Cubase test build (v0.1.173-cubase.4).** This branch is a test build of the
+> **Cubase test build (v0.1.173-cubase.6).** This branch is a test build of the
 > Cubase 14–16 fixes, not an official vstenv release. To try it, download
 > `vstenv.flatpak` from the
-> [v0.1.173-cubase.4 release](https://github.com/adamdelman/vstenv/releases/tag/v0.1.173-cubase.4)
+> [v0.1.173-cubase.6 release](https://github.com/adamdelman/vstenv/releases/tag/v0.1.173-cubase.6)
 > and install it:
 >
 > ```sh
@@ -534,6 +534,21 @@ for an installer file one of the fixed ways to run it (unattended,
 Windows version, Direct3D, disable one DLL from a fixed list, run as a
 program). It cannot hold commands, paths or URLs. If it cannot be fetched,
 the copy shipped with the app is used.
+
+Two of the settings change how the patched Wine server (`bin/wineserver` in the
+Wine fixes download) schedules a program's threads. Both are per program and
+**off by default**; nothing turns them on by program name:
+
+- `audio_helpers=on`: the program's threads at Windows priority 15 and up run
+  `SCHED_FIFO` (70 to 80), where the user's `RLIMIT_RTPRIO` allows it. The app
+  starts the program with `WINE_RT_THREADS=1`.
+- `reset_inherited_rt=on`: a new thread that starts `SCHED_FIFO` or `SCHED_RR`
+  because its creator was (yabridge's setup threads) goes back to normal. The
+  app starts the program with `WINE_RESET_INHERITED_RT=1`.
+
+The user, or a shared recipe the user chooses to apply, turns them on
+(`vstenv recipe set program NAME audio_helpers=on`). Without them the server
+leaves thread scheduling as stock Wine does.
 
 Steinberg's own files are not downloaded by this app. Steinberg's Download
 Assistant, running in the Wine prefix, downloads them from Steinberg.
